@@ -32,10 +32,14 @@ progress { display: block; width: 220px; height: 6px; margin: 12px auto 0; accen
 .group button:hover { background: #eaf0ea; }
 .group button[aria-pressed=true] { background: var(--water); color: #fff; }
 .modes { display: flex; gap: 8px; }
-#capture { gap: 6px; min-height: 40px; background: #39418a; color: #fff; }
-#capture:hover { background: #4851a3; }
-#capture svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
-#shotImg { max-width: calc(100% - 32px); max-height: calc(100% - 32px); position: absolute; inset: 0; margin: auto; border-radius: 6px; box-shadow: 0 10px 40px #0008; -webkit-touch-callout: default; }
+.shots { background: #39418a; }
+#dock .shots { flex: none; width: auto; }
+.shots button { gap: 6px; color: #fff; }
+#dock .shots button { padding: 0 10px; }
+.shots button:hover { background: #4851a3; }
+.shots svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+#making progress { width: 100%; margin: 8px 0 0; }
+#shotImg, #shotLive, #shotVideo { max-width: calc(100% - 32px); max-height: calc(100% - 32px); position: absolute; inset: 0; margin: auto; border-radius: 6px; box-shadow: 0 10px 40px #0008; -webkit-touch-callout: default; }
 #flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 #flash.on { animation: flash .45s ease-out; }
 @keyframes flash { from { opacity: .9; } to { opacity: 0; } }
@@ -108,7 +112,8 @@ legend { font-weight: 600; float: left; padding: 0; }
   #dock .group { width: 100%; }
   #dock .group button { flex: 1 1 auto; padding: 0 6px; font-size: 13px; }
   .modes { width: 100%; }
-  #dock .modes .group { flex: 1; }
+  #dock .modes .group:first-child { flex: 1; width: auto; }
+  #dock .modes .shots { width: auto; }
   .photo { width: 100%; margin: 0; }
   .photo .main { flex: 1; padding: 0 8px; }
   #toast { bottom: auto; top: 72px; }

@@ -740,6 +740,7 @@
     const state = { clock: 99, playing: true, hour: 0.1, goal: null, flow: true, wind: 1, from: null };
     const view = { az: 0.42, polar: 1.25, dist: 12, az0: 0, polar0: 0.06 };
     function fit() {
+      if (framed) return;
       const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
@@ -833,7 +834,7 @@
 
       controls.enabled = !intro;
       controls.autoRotate = state.playing && state.idle > 4;
-      controls.autoRotateSpeed = 0.35;
+      controls.autoRotateSpeed = 0.35 + (state.spin || 0);
       state.idle = (state.idle || 0) + dt;
       if (intro) introCamera(state.clock); else controls.update(dt);
       // 땅속으로 들어가지 않게 한다
@@ -923,40 +924,71 @@
       state.goal = state.flow ? null : HOURS[name];
     }
 
+    // 화면을 w×h 그림에 맞춰 바꾸고, 되돌리는 함수를 돌려준다. 화면에서 짧은 쪽으로 보이던 범위를 그림의 짧은 쪽에 맞춘다.
+    let framed = false;
+    function frameTo(w, h, k) {
+      const keep = { aspect: camera.aspect, fov: camera.fov };
+      const most = terrain && terrain.halfX > terrain.halfZ * 1.2 ? 1.6 : 1.2;
+      const half = Math.tan(T.MathUtils.degToRad(keep.fov / 2)) * Math.min(most, keep.aspect) / Math.min(1, w / h);
+      framed = true;
+      renderer.setPixelRatio(1);
+      renderer.setSize(Math.round(w * k), Math.round(h * k), false);
+      camera.aspect = w / h;
+      camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half));
+      camera.updateProjectionMatrix();
+      U.uPixel.value = h * k / (2 * half);
+      return () => {
+        framed = false;
+        Object.assign(camera, keep);
+        renderer.setPixelRatio(ratio);
+        fit();
+        renderer.render(scene, camera);
+      };
+    }
+
     // 지금 보는 각도 그대로 정해진 크기의 그림을 그려 돌려준다
     function capture(w, h) {
-      const keep = { aspect: camera.aspect, fov: camera.fov, px: U.uPixel.value }, tall = Math.tan(T.MathUtils.degToRad(keep.fov / 2));
       const k = Math.min(1.5, renderer.capabilities.maxTextureSize / Math.max(w, h)), out = document.createElement('canvas');
-      // 화면에서 짧은 쪽으로 보이던 범위를 사진의 짧은 쪽에 맞춘다
-      const most = terrain && terrain.halfX > terrain.halfZ * 1.2 ? 1.6 : 1.2;
-      const half = tall * Math.min(most, keep.aspect) / Math.min(1, w / h);
       out.width = w; out.height = h;
+      const restore = frameTo(w, h, k);
       try {
-        renderer.setPixelRatio(1);
-        renderer.setSize(Math.round(w * k), Math.round(h * k), false);
-        camera.aspect = w / h;
-        camera.fov = T.MathUtils.radToDeg(2 * Math.atan(half));
-        camera.updateProjectionMatrix();
-        U.uPixel.value = h * k / (2 * half);
         renderer.render(scene, camera);
         const x = out.getContext('2d');
         x.imageSmoothingQuality = 'high';
         x.drawImage(renderer.domElement, 0, 0, w, h);
-      } finally {
-        Object.assign(camera, { aspect: keep.aspect, fov: keep.fov });
-        U.uPixel.value = keep.px;
-        camera.updateProjectionMatrix();
-        renderer.setPixelRatio(ratio);
-        renderer.setSize(canvas.clientWidth || innerWidth, canvas.clientHeight || innerHeight, false);
-        renderer.render(scene, camera);
-      }
+      } finally { restore(); }
       return out;
+    }
+
+    // 변신 과정을 처음부터 한 장면씩 그린다. 실제 시간과 상관없이 진행하므로 느린 기기에서도 영상이 끊기지 않는다.
+    function film(w, h, fps) {
+      const kept = { ...state }, at = camera.position.clone(), restore = frameTo(w, h, 1);
+      Object.assign(state, { clock: 0, playing: true, idle: 0 });
+      if (state.goal !== null) { state.hour = state.goal; state.goal = null; }
+      if (state.flow) state.hour = HOURS.day;
+      return {
+        frames: Math.round((INTRO + 3) * fps),
+        next() {
+          // 다 자란 뒤에는 천천히 돌며 보여 준다
+          if (state.clock > INTRO) state.idle = 10;
+          state.spin = 3.2 * smooth(INTRO, INTRO + 1.2, state.clock);
+          step(1 / fps);
+          return renderer.domElement;
+        },
+        end() {
+          Object.assign(state, kept, { spin: 0 });
+          camera.position.copy(at);
+          camera.lookAt(controls.target);
+          step(0);
+          restore();
+        },
+      };
     }
 
     fit();
     requestAnimationFrame(frame);
     return {
-      setBoard, setMode, capture, get mode() { return mode; }, replay, setTime, step, state, camera, controls, renderer,
+      setBoard, setMode, capture, film, get mode() { return mode; }, replay, setTime, step, state, camera, controls, renderer,
       setPlaying(on) { state.playing = on; if (on) return; if (state.clock < INTRO) state.clock = INTRO; },
       setVisible(on) { visible = on; },
       VIEW,

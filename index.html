@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>하모니즈 풍경</title>
-<meta name="claude:search" content="완성된 하모니즈(Harmonies) 보드게임 판 사진을 읽어 강, 들판, 숲, 산, 집, 동물이 움직이는 3D 자연 풍경으로 바꾸는 페이지. 사진을 넣고 네 귀퉁이 칸을 맞춘 뒤 칸을 고치면 토큰이 풍경으로 자라난다. 화면 전체가 미니어처 디오라마 같은 3D 풍경이며 낮, 노을, 밤이 바뀐다. 게임판 AR을 고르면 찍은 사진 속 게임판 위에서만 자연이 자라고, 캡처를 누르면 인스타그램 피드와 스토리 크기의 사진이 만들어진다. Board game photo to animated landscape diorama.">
+<meta name="claude:search" content="완성된 하모니즈(Harmonies) 보드게임 판 사진을 읽어 강, 들판, 숲, 산, 집, 동물이 움직이는 3D 자연 풍경으로 바꾸는 페이지. 사진을 넣고 네 귀퉁이 칸을 맞춘 뒤 칸을 고치면 토큰이 풍경으로 자라난다. 화면 전체가 미니어처 디오라마 같은 3D 풍경이며 낮, 노을, 밤이 바뀐다. 게임판 AR을 고르면 찍은 사진 속 게임판 위에서만 자연이 자라고, 캡처를 누르면 인스타그램 피드와 스토리 크기의 사진이나 풍경으로 변하는 과정의 영상이 만들어진다. Board game photo to animated landscape diorama.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,7 +25,10 @@
         <button data-mode="wide" aria-pressed="true">넓은 자연</button>
         <button data-mode="ar" aria-pressed="false">게임판 AR</button>
       </div>
-      <button id="capture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="12.8" r="3.7"/></svg>캡처</button>
+      <div class="group shots" role="group" aria-label="캡처">
+      <button id="capture" aria-label="사진 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="12.8" r="3.7"/></svg>사진</button>
+      <button id="film" aria-label="변신 영상 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg>영상</button>
+      </div>
     </div>
     <div class="group" role="group" aria-label="시간">
       <button data-hour="flow" aria-pressed="true">하루 흐름</button>
@@ -95,13 +98,14 @@
 </section>
 
 <section id="shot" class="sheet" hidden aria-labelledby="shotT">
-  <div class="stage"><img id="shotImg" alt="공유용으로 찍은 풍경 사진"></div>
+  <div class="stage"><img id="shotImg" alt="공유용으로 찍은 풍경 사진"><canvas id="shotLive" hidden aria-hidden="true"></canvas><video id="shotVideo" hidden controls loop muted playsinline aria-label="공유용으로 만든 변신 영상"></video></div>
   <div class="panel">
     <h2 id="shotT">인스타에 올릴 사진</h2>
-    <div class="group" role="group" aria-label="사진 크기">
+    <div class="group" role="group" aria-label="크기">
       <button data-size="feed" aria-pressed="true">피드 4:5</button>
-      <button data-size="story" aria-pressed="false">스토리 9:16</button>
+      <button data-size="story" aria-pressed="false">스토리·릴스 9:16</button>
     </div>
+    <p id="making" hidden><span id="makingText" role="status"></span><progress id="makingBar" max="1" value="0"></progress></p>
     <p id="shotHint">사진을 저장한 뒤 인스타그램에서 골라 올리세요. 사진을 길게 눌러 저장할 수도 있습니다.</p>
     <div class="row end">
       <button id="shotBack">닫기</button>

@@ -121,61 +121,184 @@
   logo.src = $('logo').src = HLogo.url;
   if (self.claude && self.claude.use) self.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
 
-  async function takeShot(name) {
-    if (shots[name]) return shots[name];
-    const [w, h] = SIZES[name], c = scene.capture(w, h), x = c.getContext('2d');
-    await logo.decode().catch(() => {});
+  let idle = Promise.resolve();
+  let kind = 'photo', job = null; // job: 만들고 있는 영상. stop을 켜면 다음 장면에서 멈춘다.
+  const WORDS = {
+    photo: { title: '인스타에 올릴 사진', save: '사진 저장', done: '사진을 저장했습니다. 인스타그램에서 골라 올리세요.',
+      hint: '사진을 저장한 뒤 인스타그램에서 골라 올리세요. 사진을 길게 눌러 저장할 수도 있습니다.',
+      alone: '사진을 길게 눌러 저장한 뒤 인스타그램에서 골라 올리세요. PC에서는 오른쪽 버튼으로 저장합니다.',
+      fail: '이 앱에서는 바로 저장할 수 없습니다. 사진을 길게 눌러 저장하거나, 휴대폰 브라우저에서 이 페이지를 열어 저장해 주세요.' },
+    film: { title: '인스타에 올릴 변신 영상', save: '영상 저장', done: '영상을 저장했습니다. 인스타그램에서 골라 올리세요.',
+      hint: '소리 없는 11초 영상입니다. 저장한 뒤 인스타그램에서 음악을 넣어 올리세요.',
+      alone: '이 화면에서는 영상을 저장할 수 없습니다. 휴대폰 브라우저에서 이 페이지를 열어 주세요.',
+      fail: '이 앱에서는 영상을 저장할 수 없습니다. 휴대폰 브라우저에서 이 페이지를 열어 저장해 주세요.' },
+  };
+
+  function drawLogo(x, w, h, tall) {
     // 스토리는 위쪽 250px가 계정 이름에 가려진다
-    const top = name === 'story' ? 270 : 64, lw = 400, lh = lw / HLogo.ratio, shade = x.createLinearGradient(0, 0, 0, top + lh + 160);
+    const u = w / 1080, top = (tall ? 270 : 64) * u, lw = 400 * u, lh = lw / HLogo.ratio, end = top + lh + 160 * u, shade = x.createLinearGradient(0, 0, 0, end);
     shade.addColorStop(0, '#0e222a99'); shade.addColorStop(1, '#0e222a00');
-    x.fillStyle = shade; x.fillRect(0, 0, w, top + lh + 160);
-    x.shadowColor = '#0e222a88'; x.shadowBlur = 24; x.shadowOffsetY = 4;
+    x.save();
+    x.fillStyle = shade; x.fillRect(0, 0, w, end);
+    x.shadowColor = '#0e222a88'; x.shadowBlur = 24 * u; x.shadowOffsetY = 4 * u;
     x.drawImage(logo, (w - lw) / 2, top, lw, lh);
-    const blob = await new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('blob'))), 'image/jpeg', 0.94));
-    return (shots[name] = { blob, url: URL.createObjectURL(blob) });
+    x.restore();
   }
-  async function showShot(name) {
-    size = name;
-    document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.size === name)));
+  async function takePhoto(name) {
+    const [w, h] = SIZES[name], c = scene.capture(w, h);
+    await logo.decode().catch(() => {});
+    drawLogo(c.getContext('2d'), w, h, name === 'story');
+    return new Promise((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('blob'))), 'image/jpeg', 0.94));
+  }
+
+  // ---- 변신 영상 ----
+  const FPS = 30, MUXER = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js';
+  let muxer = null;
+  const loadMuxer = () => (muxer = muxer || new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = MUXER; s.onload = () => ok(self.Mp4Muxer); s.onerror = () => { muxer = null; s.remove(); no(new Error('muxer')); };
+    document.head.append(s);
+  }));
+  // 인스타그램이 받는 H.264로, 기기가 만들 수 있는 가장 큰 크기를 고른다
+  async function encoderFor([w, h]) {
+    if (!self.VideoEncoder) return [];
+    const out = [];
+    for (const k of [1, 2 / 3]) for (const codec of ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']) {
+      const width = Math.round(w * k / 2) * 2, height = Math.round(h * k / 2) * 2;
+      const config = { codec, width, height, framerate: FPS, bitrate: Math.round(12e6 * k * k), avc: { format: 'avc' } };
+      try { if ((await VideoEncoder.isConfigSupported(config)).supported) out.push(config); } catch { /* 모르는 형식 */ }
+    }
+    return out;
+  }
+  async function encode(config, tall, me) {
+    const { Muxer, ArrayBufferTarget } = await loadMuxer(), { width: w, height: h } = config;
+    const mux = new Muxer({ target: new ArrayBufferTarget(), video: { codec: 'avc', width: w, height: h, frameRate: FPS }, fastStart: 'in-memory' });
+    let broken = null;
+    const enc = new VideoEncoder({ output: (chunk, meta) => mux.addVideoChunk(chunk, meta), error: e => { broken = e; } });
+    const live = $('shotLive'), x = live.getContext('2d', { alpha: false });
+    live.width = w; live.height = h;
+    enc.configure(config);
+    const reel = scene.film(w, h, FPS);
     try {
-      const shot = await takeShot(name);
-      if (size === name) $('shotImg').src = shot.url;
-    } catch (e) {
-      console.warn(e);
-      closeShot();
-      toast('사진을 만들지 못했습니다. 다시 눌러 주세요.');
+      for (let i = 0; i < reel.frames; i++) {
+        if (me.stop) return null;
+        x.drawImage(reel.next(), 0, 0, w, h);
+        drawLogo(x, w, h, tall);
+        const f = new VideoFrame(live, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+        try { enc.encode(f, { keyFrame: i % (FPS * 2) === 0 }); } finally { f.close(); }
+        $('makingBar').value = (i + 1) / reel.frames;
+        $('makingText').textContent = `영상을 만드는 중입니다. ${Math.floor((i + 1) / reel.frames * 10) * 10}%`;
+        do await new Promise(ok => setTimeout(ok, 0)); while (enc.encodeQueueSize > 4 && !broken && !me.stop);
+        if (broken) throw broken;
+      }
+      await enc.flush();
+      if (broken) throw broken;
+      mux.finalize();
+      return new Blob([mux.target.buffer], { type: 'video/mp4' });
+    } finally {
+      if (enc.state !== 'closed') enc.close();
+      reel.end();
     }
   }
+  async function takeFilm(name, me) {
+    await logo.decode().catch(() => {});
+    const list = await encoderFor(SIZES[name]);
+    if (!list.length) throw Object.assign(new Error('encoder'), { say: '이 브라우저에서는 영상을 만들 수 없습니다. 최신 크롬에서 열어 주세요.' });
+    let last = null;
+    for (const config of list) {
+      if (me.stop) return null;
+      // 지원한다고 하고도 실패하는 기기가 있어 다음 설정으로 다시 해 본다
+      try { return await encode(config, name === 'story', me); } catch (e) { console.warn(config.codec, config.width, e); last = e; if (e.message === 'muxer') break; }
+    }
+    throw last;
+  }
+
+  async function showShot(name) {
+    size = name;
+    const key = kind + name, me = { stop: false }, film = kind === 'film';
+    document.querySelectorAll('[data-size]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.size === name)); b.disabled = film && !shots[key]; });
+    try {
+      if (!shots[key]) {
+        job = me;
+        if (film) {
+          $('shotVideo').pause();
+          $('shotVideo').hidden = $('save').hidden = $('shotHint').hidden = true;
+          $('shotLive').hidden = $('making').hidden = false;
+          $('makingBar').value = 0; $('makingText').textContent = '영상을 준비하고 있습니다.';
+          $('shotBack').textContent = '취소';
+        }
+        await idle; // 취소한 영상이 화면을 되돌려 놓을 때까지 기다린다
+        if (me.stop) return;
+        const work = film ? takeFilm(name, me) : takePhoto(name);
+        idle = work.catch(() => {});
+        const blob = await work;
+        if (me.stop || !blob) return;
+        shots[key] = { blob, url: URL.createObjectURL(blob) };
+      }
+      const url = shots[key].url;
+      if (key !== kind + size) return;
+      if (film) {
+        $('shotVideo').src = url;
+        $('shotVideo').hidden = false;
+        $('shotVideo').play().catch(() => {});
+      } else $('shotImg').src = url;
+      ready();
+    } catch (e) {
+      if (me.stop) return;
+      console.warn(e);
+      closeShot();
+      toast(e.say || (film ? '영상을 만들지 못했습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.' : '사진을 만들지 못했습니다. 다시 눌러 주세요.'));
+    }
+  }
+  function ready() {
+    job = null;
+    $('shotLive').hidden = $('making').hidden = true;
+    $('shotHint').hidden = false;
+    $('shotHint').textContent = downloads ? WORDS[kind].hint : WORDS[kind].alone;
+    $('save').hidden = !downloads;
+    $('shotBack').textContent = '닫기';
+    document.querySelectorAll('[data-size]').forEach(b => { b.disabled = false; });
+  }
   function closeShot() {
+    if (job) job.stop = true;
+    job = null;
     show('watch');
     $('shotImg').removeAttribute('src');
+    $('shotVideo').pause(); $('shotVideo').removeAttribute('src'); $('shotVideo').load();
     for (const s of Object.values(shots)) URL.revokeObjectURL(s.url);
     shots = {};
-    $('capture').focus({ preventScroll: true });
+    $(kind === 'film' ? 'film' : 'capture').focus({ preventScroll: true });
   }
-  $('capture').addEventListener('click', () => {
-    $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
+  function openShot(what) {
+    kind = what;
+    if (what === 'photo') { $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on'); }
     show('shot');
-    $('save').hidden = !downloads;
-    $('shotHint').textContent = downloads ? '사진을 저장한 뒤 인스타그램에서 골라 올리세요. 사진을 길게 눌러 저장할 수도 있습니다.' : '사진을 길게 눌러 저장한 뒤 인스타그램에서 골라 올리세요. PC에서는 오른쪽 버튼으로 저장합니다.';
+    $('toast').classList.remove('on');
+    $('shotT').textContent = WORDS[what].title;
+    $('save').textContent = WORDS[what].save;
+    $('shotImg').hidden = what === 'film';
+    $('shotVideo').hidden = true;
+    ready();
     $('shotBack').focus({ preventScroll: true });
     showShot(size);
-  });
+  }
+  $('capture').addEventListener('click', () => openShot('photo'));
+  $('film').addEventListener('click', () => openShot('film'));
   document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => showShot(b.dataset.size)));
   $('shotBack').addEventListener('click', closeShot);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('shot').hidden) closeShot(); });
   $('save').addEventListener('click', async () => {
-    const shot = shots[size];
+    const shot = shots[kind + size], words = WORDS[kind];
     if (!shot) return;
     try {
-      await downloads.save({ filename: `harmonies-${size}.jpg`, data: shot.blob });
-      toast('사진을 저장했습니다. 인스타그램에서 골라 올리세요.');
+      await downloads.save({ filename: `harmonies-${size}.${kind === 'film' ? 'mp4' : 'jpg'}`, data: shot.blob });
+      toast(words.done);
     } catch (e) {
       const code = e && e.code;
       if (code === 'declined') return;
       if (code === 'rate_limited') { toast('저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.'); return; }
       $('save').hidden = true;
-      $('shotHint').textContent = '이 앱에서는 바로 저장할 수 없습니다. 사진을 길게 눌러 저장하거나, 휴대폰 브라우저에서 이 페이지를 열어 저장해 주세요.';
+      $('shotHint').textContent = words.fail;
     }
   });
 
