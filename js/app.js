@@ -120,6 +120,23 @@
   const logo = new Image();
   logo.src = $('logo').src = HLogo.url;
   if (self.claude && self.claude.use) self.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+  else downloads = {
+    // 보통의 웹 페이지로 열렸을 때는 브라우저의 내려받기를 쓴다
+    async save({ filename, data }) {
+      const a = document.createElement('a'), url = URL.createObjectURL(data);
+      a.href = url; a.download = filename;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    },
+  };
+  const nameOf = () => `${HBrand.file}-${size}.${kind === 'film' ? 'mp4' : 'jpg'}`;
+  // 휴대폰의 공유 창을 쓸 수 있으면 인스타그램으로 바로 보낼 수 있다
+  function shareFile() {
+    const shot = shots[kind + size];
+    if (!shot || self.claude || !navigator.canShare) return null;
+    const file = new File([shot.blob], nameOf(), { type: shot.blob.type });
+    return navigator.canShare({ files: [file] }) ? file : null;
+  }
 
   let idle = Promise.resolve();
   let kind = 'photo', job = null; // job: 만들고 있는 영상. stop을 켜면 다음 장면에서 멈춘다.
@@ -222,7 +239,7 @@
         job = me;
         if (film) {
           $('shotVideo').pause();
-          $('shotVideo').hidden = $('save').hidden = $('shotHint').hidden = true;
+          $('shotVideo').hidden = $('share').hidden = $('save').hidden = $('shotHint').hidden = true;
           $('shotLive').hidden = $('making').hidden = false;
           $('makingBar').value = 0; $('makingText').textContent = '영상을 준비하고 있습니다.';
           $('shotBack').textContent = '취소';
@@ -256,6 +273,7 @@
     $('shotHint').hidden = false;
     $('shotHint').textContent = downloads ? WORDS[kind].hint : WORDS[kind].alone;
     $('save').hidden = !downloads;
+    $('share').hidden = !shareFile();
     $('shotBack').textContent = '닫기';
     document.querySelectorAll('[data-size]').forEach(b => { b.disabled = false; });
   }
@@ -287,11 +305,34 @@
   document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => showShot(b.dataset.size)));
   $('shotBack').addEventListener('click', closeShot);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('shot').hidden) closeShot(); });
+  $('share').addEventListener('click', async () => {
+    const file = shareFile();
+    if (!file) return;
+    try { await navigator.share({ files: [file] }); } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      console.warn(e);
+      toast('공유 창을 열지 못했습니다. 저장한 뒤 올려 주세요.');
+    }
+  });
+
+  // ---- 앱 정보 ----
+  $('version').textContent = 'v' + HBrand.version;
+  $('feedback').href = HBrand.feedback;
+  $('info').addEventListener('click', () => $('about').showModal());
+  $('aboutClose').addEventListener('click', () => $('about').close());
+  $('about').addEventListener('click', e => { if (e.target === $('about')) $('about').close(); });
+  $('forget').addEventListener('click', () => {
+    try { localStorage.removeItem(PHOTO); } catch { /* 저장소를 쓸 수 없는 환경 */ }
+    snap = null;
+    if (scene) showBoard({ intro: false });
+    $('about').close();
+    toast('이 브라우저에 남은 사진을 지웠습니다.');
+  });
   $('save').addEventListener('click', async () => {
     const shot = shots[kind + size], words = WORDS[kind];
     if (!shot) return;
     try {
-      await downloads.save({ filename: `harmonies-${size}.${kind === 'film' ? 'mp4' : 'jpg'}`, data: shot.blob });
+      await downloads.save({ filename: nameOf(), data: shot.blob });
       toast(words.done);
     } catch (e) {
       const code = e && e.code;

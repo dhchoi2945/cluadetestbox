@@ -1,0 +1,14 @@
+{
+  "name": "한판풍경",
+  "short_name": "한판풍경",
+  "description": "보드게임 판 사진을 움직이는 자연 풍경으로 바꾸는 비공식 팬 앱",
+  "lang": "ko",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#2c1d15",
+  "theme_color": "#17404a",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
