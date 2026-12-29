@@ -410,14 +410,15 @@
     x.drawImage(photo.canvas, place.x, place.y, w * k, h * k);
     x.translate(place.x, place.y); x.scale(k, k);
     drawGrid(x, 1 / k);
-    // 마주 보는 변의 길이가 많이 다르면 비스듬히 찍은 사진이다
-    const c4 = photo.corners, len = (a, b) => Math.hypot(c4[a][0] - c4[b][0], c4[a][1] - c4[b][1]) + 1;
-    const lean = (a, b) => Math.min(a, b) / Math.max(a, b);
-    $('tilt').hidden = Math.min(lean(len(0, 1), len(3, 2)), lean(len(0, 3), len(1, 2))) > 0.8;
     [...$('dots').children].forEach((d, i) => {
       d.style.left = place.x + photo.corners[i][0] * k + 'px';
       d.style.top = place.y + photo.corners[i][1] * k + 'px';
     });
+  }
+  // 마주 보는 변의 길이가 많이 다르면 비스듬히 찍은 사진이다. 맞추는 중에 알리면 화면이 밀리므로 읽은 뒤에 알린다.
+  function isTilted(c4) {
+    const len = (a, b) => Math.hypot(c4[a][0] - c4[b][0], c4[a][1] - c4[b][1]) + 1, lean = (a, b) => Math.min(a, b) / Math.max(a, b);
+    return Math.min(lean(len(0, 1), len(3, 2)), lean(len(0, 3), len(1, 2))) <= 0.8;
   }
   function drawGrid(x, unit) {
     const H = homography();
@@ -606,6 +607,7 @@
     $('hint').textContent = !photo ? '칸을 고르고 지형을 정합니다. 고른 칸을 다시 누르면 높이가 바뀝니다.'
       : (unsure ? `${draft.cells.length}칸 중 ${unsure}칸은 확실하지 않아 노란색으로 표시했습니다. ` : '')
         + (stacked ? '위에서 찍은 사진으로는 높이를 알 수 없어 기본값을 넣었습니다. 고른 칸을 다시 누르면 높이가 바뀝니다.' : '틀린 칸을 눌러 고쳐 주세요.');
+    $('tilt').hidden = !(photo && isTilted(photo.corners));
     $('cellName').textContent = `${p.c + 1}번째 줄 ${p.r + 1}번째 칸`;
     press($('kinds'), b => b.dataset.k === c.k);
     const { max } = B.KINDS[c.k], options = B.animalsFor(c.k);

@@ -110,6 +110,9 @@ legend { font-weight: 600; float: left; padding: 0; }
 @media (max-width: 900px) {
   .sheet { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .panel { max-height: 50vh; padding-top: 12px; gap: 8px; }
+  /* 고른 칸에 따라 항목 수가 달라져도 게임판이 움직이지 않게 높이를 고정한다 */
+  #edit .panel { height: min(52vh, 440px); max-height: none; }
+  #edit #tilt { padding: 5px 10px; }
   .panel h2 { font-size: 17px; }
   .panel p { font-size: 13px; line-height: 1.4; }
   #kinds { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
