@@ -46,7 +46,7 @@ progress { display: block; width: 220px; height: 6px; margin: 12px auto 0; accen
 .photo { margin-left: auto; display: flex; gap: 8px; }
 label.main { min-height: 40px; padding: 0 16px; font-size: 14px; }
 .coarse, label.shoot, .panel p .coarse { display: none; }
-@media (pointer: coarse) { .coarse, label.shoot { display: inline-flex; } .panel p .coarse { display: inline; } .fine, .panel p .fine { display: none; } label.shoot + label.pick { background: var(--paper); color: var(--ink); } }
+@media (pointer: coarse) { .coarse, label.shoot { display: inline-flex; } .panel p .coarse { display: inline; } .fine, .panel p .fine, #stage .zoom { display: none; } label.shoot + label.pick { background: var(--paper); color: var(--ink); } }
 
 .sheet { position: fixed; inset: 0; display: grid; grid-template-columns: minmax(0, 1fr) 320px; background: var(--wood); }
 .stage { position: relative; overflow: hidden; display: grid; place-items: center; background: repeating-linear-gradient(92deg, transparent 0 58px, #0002 58px 60px), var(--wood); }

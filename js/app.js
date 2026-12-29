@@ -136,7 +136,7 @@
 
   function drawLogo(x, w, h, tall) {
     // 스토리는 위쪽 250px가 계정 이름에 가려진다
-    const u = w / 1080, top = (tall ? 270 : 64) * u, lw = 400 * u, lh = lw / HLogo.ratio, end = top + lh + 160 * u, shade = x.createLinearGradient(0, 0, 0, end);
+    const u = w / 1080, top = (tall ? 250 : 44) * u, lw = 640 * u, lh = lw / HLogo.ratio, end = top + lh + 160 * u, shade = x.createLinearGradient(0, 0, 0, end);
     shade.addColorStop(0, '#0e222a99'); shade.addColorStop(1, '#0e222a00');
     x.save();
     x.fillStyle = shade; x.fillRect(0, 0, w, end);
@@ -412,6 +412,8 @@
   function lookAt(z, at, to = at) {
     const box = $('stage').getBoundingClientRect(), px = (at[0] - place.x) / place.k, py = (at[1] - place.y) / place.k;
     const next = clampTo(z - 1, ZOOM - 1) + 1, k = place.k * next / look.z;
+    // 끝까지 줄이면 사진 전체가 가운데로 돌아온다
+    if (z < 1 || (next === 1 && look.z > 1)) { resetLook(); drawAlign(); return; }
     look = { z: next, x: px - (to[0] - box.width / 2) / k, y: py - (to[1] - box.height / 2) / k };
     drawAlign();
   }
@@ -441,7 +443,6 @@
   const zoomBy = f => { const b = $('stage').getBoundingClientRect(); lookAt(look.z * f, [b.width / 2, b.height / 2]); };
   $('zoomIn').addEventListener('click', () => zoomBy(1.5));
   $('zoomOut').addEventListener('click', () => zoomBy(1 / 1.5));
-  $('zoomFit').addEventListener('click', () => { resetLook(); drawAlign(); });
 
   const clampTo = (v, max) => Math.min(max, Math.max(0, v));
   ['왼쪽 위', '오른쪽 위', '오른쪽 아래', '왼쪽 아래'].forEach((name, i) => {

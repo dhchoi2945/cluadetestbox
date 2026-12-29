@@ -87,7 +87,8 @@
         return best;
       };
       // 이웃한 칸 사이의 선은 윤곽이 아니므로 판을 둘러싼 칸까지의 거리로 잰다
-      return Math.min(-inside(ring), inside(pos) + 0.5) + 0.02 + 0.03 * noise(x * 2.3 + 4, z * 2.3);
+      const own = inside(pos);
+      return (own < 0 ? own : -inside(ring)) + 0.02 + 0.03 * noise(x * 2.3 + 4, z * 2.3);
     }
 
     function heightOf(x, z, n) {
