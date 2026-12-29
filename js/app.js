@@ -153,7 +153,7 @@
 
   function drawLogo(x, w, h, tall) {
     // 스토리는 위쪽 250px가 계정 이름에 가려진다
-    const u = w / 1080, top = (tall ? 250 : 44) * u, lw = 640 * u, lh = lw / HLogo.ratio, end = top + lh + 160 * u, shade = x.createLinearGradient(0, 0, 0, end);
+    const u = w / 1080, top = (tall ? 250 : 44) * u, lh = Math.min(640 / HLogo.ratio, 228) * u, lw = lh * HLogo.ratio, end = top + lh + 160 * u, shade = x.createLinearGradient(0, 0, 0, end);
     shade.addColorStop(0, '#0e222a99'); shade.addColorStop(1, '#0e222a00');
     x.save();
     x.fillStyle = shade; x.fillRect(0, 0, w, end);
