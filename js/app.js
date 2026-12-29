@@ -202,6 +202,7 @@
       x.drawImage(img, 0, 0, canvas.width, canvas.height);
       photo = { canvas, data: x.getImageData(0, 0, canvas.width, canvas.height), side: photo ? photo.side : 'A' };
       resetCorners();
+      resetLook();
       openAlign();
     } catch (e) {
       console.warn(e);
@@ -227,12 +228,17 @@
   }
   const homography = () => V.homography(cornerCells(photo.side), photo.corners);
 
+  const ZOOM = 6;
+  let look = { z: 1, x: 0, y: 0 }; // 사진을 몇 배로, 어느 화소를 가운데에 두고 보는지
   let place = null; // 화면에 놓인 사진의 위치 { x, y, k }
+  function resetLook() { look = { z: 1, x: photo.canvas.width / 2, y: photo.canvas.height / 2 }; }
   function drawAlign() {
     if ($('align').hidden) return;
     const box = $('stage').getBoundingClientRect(), c = $('photo'), dpr = Math.min(2, devicePixelRatio || 1);
-    const { width: w, height: h } = photo.canvas, k = Math.min((box.width - 24) / w, (box.height - 24) / h);
-    place = { x: (box.width - w * k) / 2, y: (box.height - h * k) / 2, k };
+    const { width: w, height: h } = photo.canvas, k = look.z * Math.min((box.width - 24) / w, (box.height - 24) / h);
+    look.x = clampTo(look.x, w); look.y = clampTo(look.y, h);
+    place = { x: box.width / 2 - look.x * k, y: box.height / 2 - look.y * k, k };
+    $('zoomIn').disabled = look.z >= ZOOM; $('zoomOut').disabled = look.z <= 1;
     Object.assign(c.style, { left: '0', top: '0', width: box.width + 'px', height: box.height + 'px' });
     c.width = box.width * dpr; c.height = box.height * dpr;
     const x = c.getContext('2d');
@@ -263,7 +269,7 @@
   }
   // 손가락에 가려지는 곳을 크게 보여 준다
   function drawLoupe(i) {
-    const l = $('loupe'), x = l.getContext('2d'), n = l.width, [px, py] = photo.corners[i], zoom = 2.2 * place.k;
+    const l = $('loupe'), x = l.getContext('2d'), n = l.width, [px, py] = photo.corners[i], zoom = Math.max(1.25, 2.2 / look.z) * place.k;
     l.hidden = false;
     const [sx, sy] = [place.x + px * place.k, place.y + py * place.k], near = sx < 190 && sy < 190;
     l.style.left = near ? 'auto' : '12px'; l.style.right = near ? '12px' : 'auto';
@@ -275,23 +281,66 @@
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.fillStyle = '#fdbe0b'; x.beginPath(); x.arc(n / 2, n / 2, 4, 0, 7); x.fill();
   }
+  // 사진 확대와 이동. 점을 끄는 중에 둘째 손가락이 닿으면 점은 제자리로 돌리고 확대로 바꾼다.
+  const fingers = new Map();
+  let dropDot = null, pinch = null;
+  const local = e => { const b = $('stage').getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  // 화면의 점 at에 있던 사진 화소가 to로 오도록 옮기며 z배로 맞춘다
+  function lookAt(z, at, to = at) {
+    const box = $('stage').getBoundingClientRect(), px = (at[0] - place.x) / place.k, py = (at[1] - place.y) / place.k;
+    const next = clampTo(z - 1, ZOOM - 1) + 1, k = place.k * next / look.z;
+    look = { z: next, x: px - (to[0] - box.width / 2) / k, y: py - (to[1] - box.height / 2) / k };
+    drawAlign();
+  }
+  const spread = () => { const [a, b] = [...fingers.values()]; return { mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], gap: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1 }; };
+  $('stage').addEventListener('pointerdown', e => {
+    if (e.target.closest('.zoom') || e.button > 0 || fingers.size > 1) return;
+    if (!e.target.closest('#dots')) $('stage').setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId, local(e));
+    if (fingers.size === 2) { if (dropDot) dropDot(); pinch = spread(); }
+  });
+  $('stage').addEventListener('pointermove', e => {
+    const old = fingers.get(e.pointerId);
+    if (!old) return;
+    const now = local(e);
+    fingers.set(e.pointerId, now);
+    if (fingers.size === 2) {
+      const s = spread();
+      lookAt(look.z * s.gap / pinch.gap, pinch.mid, s.mid);
+      pinch = s;
+    } else if (!dropDot) lookAt(look.z, old, now);
+  });
+  for (const t of ['pointerup', 'pointercancel']) $('stage').addEventListener(t, e => { fingers.delete(e.pointerId); });
+  $('stage').addEventListener('wheel', e => {
+    e.preventDefault();
+    lookAt(look.z * Math.exp(-clampTo(e.deltaY * (e.deltaMode ? 30 : 1) + 200, 400) * 0.002 + 0.4), local(e));
+  }, { passive: false });
+  const zoomBy = f => { const b = $('stage').getBoundingClientRect(); lookAt(look.z * f, [b.width / 2, b.height / 2]); };
+  $('zoomIn').addEventListener('click', () => zoomBy(1.5));
+  $('zoomOut').addEventListener('click', () => zoomBy(1 / 1.5));
+  $('zoomFit').addEventListener('click', () => { resetLook(); drawAlign(); });
+
   const clampTo = (v, max) => Math.min(max, Math.max(0, v));
   ['왼쪽 위', '오른쪽 위', '오른쪽 아래', '왼쪽 아래'].forEach((name, i) => {
     const d = document.createElement('button');
     d.setAttribute('aria-label', name + ' 귀퉁이 칸');
-    let grab = null;
+    let grab = null, from = null;
     const move = (x, y) => {
       photo.corners[i] = [clampTo(x, photo.canvas.width), clampTo(y, photo.canvas.height)];
       photo.moved = true;
       drawAlign();
     };
     d.addEventListener('pointerdown', e => {
+      if (fingers.size) return;
       d.setPointerCapture(e.pointerId);
+      from = photo.corners[i];
+      dropDot = () => { photo.corners[i] = from; letGo(); drawAlign(); };
       grab = [photo.corners[i][0] - e.clientX / place.k, photo.corners[i][1] - e.clientY / place.k];
       drawLoupe(i);
     });
     d.addEventListener('pointermove', e => { if (grab) { move(grab[0] + e.clientX / place.k, grab[1] + e.clientY / place.k); drawLoupe(i); } });
-    for (const t of ['pointerup', 'pointercancel']) d.addEventListener(t, () => { grab = null; $('loupe').hidden = true; });
+    const letGo = () => { grab = dropDot = null; $('loupe').hidden = true; };
+    for (const t of ['pointerup', 'pointercancel']) d.addEventListener(t, () => { if (grab) letGo(); });
     d.addEventListener('keydown', e => {
       const s = (e.shiftKey ? 10 : 2) / place.k, v = { ArrowLeft: [-s, 0], ArrowRight: [s, 0], ArrowUp: [0, -s], ArrowDown: [0, s] }[e.key];
       if (v) { e.preventDefault(); move(photo.corners[i][0] + v[0], photo.corners[i][1] + v[1]); }
@@ -314,6 +363,8 @@
   }
   sideButtons($('sides'), side => { photo.side = side; resetCorners(); press($('sides'), b => b.dataset.side === side); drawAlign(); });
   function openAlign() {
+    fingers.clear(); dropDot = null;
+    $('toast').classList.remove('on');
     show('align');
     press($('sides'), b => b.dataset.side === photo.side);
     drawAlign();

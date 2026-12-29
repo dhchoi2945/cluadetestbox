@@ -50,10 +50,15 @@
     <canvas id="photo"></canvas>
     <div id="dots"></div>
     <canvas id="loupe" width="132" height="132" hidden></canvas>
+    <div class="group zoom" role="group" aria-label="사진 크기">
+      <button id="zoomOut" aria-label="사진 작게">−</button>
+      <button id="zoomFit">전체 보기</button>
+      <button id="zoomIn" aria-label="사진 크게">+</button>
+    </div>
   </div>
   <div class="panel">
     <h2 id="alignT">네 점을 귀퉁이 칸에 맞춰 주세요</h2>
-    <p>점을 끌어 맨 끝 네 칸의 한가운데에 놓으면 흰 선이 칸마다 겹칩니다. 점을 고른 뒤 화살표 키로도 움직입니다.</p>
+    <p>점을 끌어 맨 끝 네 칸의 한가운데에 놓으면 흰 선이 칸마다 겹칩니다. <span class="coarse">두 손가락으로 사진을 키우고, 점이 없는 곳을 끌어 옮깁니다.</span><span class="fine">휠로 사진을 키우고, 점이 없는 곳을 끌어 옮깁니다. 점을 고른 뒤 화살표 키로도 움직입니다.</span></p>
     <div class="row">
       <div class="group" role="group" aria-label="게임판 면" id="sides"></div>
       <button id="turn">배열 90° 돌리기</button>
