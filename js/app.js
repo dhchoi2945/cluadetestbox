@@ -423,14 +423,14 @@
       el('path', { d: hexPath(p, 0.96), fill: flat ? '#0000' : color }, g);
       el('path', { d: hexPath(p, 0.86), class: 'edge' }, g);
       el('path', { d: hexPath(p, 0.86), class: 'ring', stroke: color }, g);
-      const text = label(c) + (unsure ? '?' : ''), w = 0.3 * text.replace(/[ ?\d]/g, '').length + 0.17 * (text.match(/[ ?\d]/g) || []).length + 0.26;
+      const text = label(c) + (unsure ? '?' : ''), w = 0.24 * text.replace(/[ ?\d]/g, '').length + 0.14 * (text.match(/[ ?\d]/g) || []).length + 0.2;
       const y = p.z + (c.a ? 0.18 : 0.36);
-      el('rect', { x: p.x - w / 2, y: y - 0.22, width: w, height: 0.42, rx: 0.14, class: 'tag' }, g);
-      el('text', { x: p.x, y: y + 0.1 }, g).textContent = text;
+      el('rect', { x: p.x - w / 2, y: y - 0.17, width: w, height: 0.34, rx: 0.11, class: 'tag' }, g);
+      el('text', { x: p.x, y: y + 0.085 }, g).textContent = text;
       if (c.a) {
-        const name = B.ANIMALS[c.a], aw = 0.3 * name.length + 0.26;
-        el('rect', { x: p.x - aw / 2, y: y + 0.22, width: aw, height: 0.4, rx: 0.14, fill: '#f08a1c' }, g);
-        el('text', { x: p.x, y: y + 0.52, style: 'fill:#2b1500' }, g).textContent = name;
+        const name = B.ANIMALS[c.a], aw = 0.24 * name.length + 0.2;
+        el('rect', { x: p.x - aw / 2, y: y + 0.2, width: aw, height: 0.33, rx: 0.11, fill: '#f08a1c' }, g);
+        el('text', { x: p.x, y: y + 0.45, style: 'fill:#2b1500' }, g).textContent = name;
       }
     });
   }
