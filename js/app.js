@@ -184,14 +184,13 @@
       fail: '이 앱에서는 영상을 저장할 수 없습니다. 휴대폰 브라우저에서 이 페이지를 열어 저장해 주세요.' },
   };
 
+  // 풍경이 주인공이도록 왼쪽 위에 작게 넣는다
   function drawLogo(x, w, h, tall) {
     // 스토리는 위쪽 250px가 계정 이름에 가려진다
-    const u = w / 1080, top = (tall ? 250 : 44) * u, lh = Math.min(640 / HLogo.ratio, 228) * u, lw = lh * HLogo.ratio, end = top + lh + 160 * u, shade = x.createLinearGradient(0, 0, 0, end);
-    shade.addColorStop(0, '#0e222a99'); shade.addColorStop(1, '#0e222a00');
+    const u = w / 1080, left = 44 * u, top = (tall ? 262 : 40) * u, lh = 76 * u;
     x.save();
-    x.fillStyle = shade; x.fillRect(0, 0, w, end);
-    x.shadowColor = '#0e222a88'; x.shadowBlur = 24 * u; x.shadowOffsetY = 4 * u;
-    x.drawImage(logo, (w - lw) / 2, top, lw, lh);
+    x.shadowColor = '#0e222a99'; x.shadowBlur = 14 * u; x.shadowOffsetY = 2 * u;
+    x.drawImage(logo, left, top, lh * HLogo.ratio, lh);
     x.restore();
   }
   async function takePhoto(name) {
