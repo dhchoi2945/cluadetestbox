@@ -9,6 +9,7 @@
     uTime: { value: 0 }, uGrow: { value: 1 }, uWind: { value: 1 }, uNight: { value: 0 }, uBoard: { value: null },
     uSunDir: { value: new T.Vector3(0, 1, 0) }, uSunColor: { value: new T.Color() }, uSky: { value: new T.Color() },
     uHorizon: { value: new T.Color() }, uAmbient: { value: new T.Color() }, uPixel: { value: 1 },
+    uRain: { value: 0 }, uSnow: { value: 0 }, uWet: { value: 0 }, uCover: { value: 0 }, uGrey: { value: 0 },
     uFogNear: { value: 15 }, uFogFar: { value: 64 },
     uPhoto: { value: null }, uH: { value: new T.Matrix3() }, uHasPhoto: { value: 0 }, uTint: { value: new T.Color(1, 1, 1) }, uBack: { value: new T.Color() }, uBase: { value: new T.Color('#4a2c18') },
   };
@@ -43,13 +44,21 @@
       return mix(wood, b.rgb, inside);
     }
   `.replace('VIEWSIZE', (VIEW * 2).toFixed(1));
+  // 빗물에 젖으면 색이 짙어지고, 눈은 위를 향한 면부터 쌓인다. 색을 정한 뒤 빛을 계산하기 전에 넣는다.
+  const WEATHER = `
+    float up = dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+    diffuseColor.rgb *= 1. - .3 * uWet * SHOW;
+    float lay = smoothstep(.2, .58, up * (.75 + .5 * SPOT) + uCover * .55 - .62) * uCover * SHOW;
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .97), lay * FULL);
+  `;
+  const weather = (show, spot, full) => '#include <normal_fragment_maps>\n' + WEATHER.replace(/SHOW/g, show).replace('SPOT', spot).replace('FULL', full);
   const growJS = d => { const t = clamp(U.uGrow.value * 2.4 - d, 0, 1); return t * t * (3 - 2 * t); };
   const delayAt = (x, z) => Math.min(1.35, Math.hypot(x, z) * 0.2);
 
   // 기본 재질에 자라남과 바람을 더한다. 그림자 재질에도 똑같이 적용해야 그림자가 어긋나지 않는다.
   function patch(mat, { terrain = false, wall = false, ar = false, bend = 0, flutter = false } = {}) {
     mat.onBeforeCompile = s => {
-      Object.assign(s.uniforms, { uTime: U.uTime, uGrow: U.uGrow, uWind: U.uWind, uBoard: U.uBoard, uPhoto: U.uPhoto, uH: U.uH, uHasPhoto: U.uHasPhoto, uBase: U.uBase, uTint: U.uTint });
+      Object.assign(s.uniforms, { uTime: U.uTime, uGrow: U.uGrow, uWind: U.uWind, uBoard: U.uBoard, uPhoto: U.uPhoto, uH: U.uH, uHasPhoto: U.uHasPhoto, uBase: U.uBase, uTint: U.uTint, uWet: U.uWet, uCover: U.uCover });
       s.vertexShader = s.vertexShader
         .replace('#include <common>', `#include <common>\n${COMMON}\nattribute float aDelay; varying float vG; varying float vGust; varying vec2 vXZ;`)
         .replace('#include <beginnormal_vertex>', terrain
@@ -68,7 +77,8 @@
           gl_Position = projectionMatrix * mvPosition;`)
         .replace('#include <worldpos_vertex>', 'vec4 worldPosition = wp;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', `#include <common>\n${NOISE}\nuniform sampler2D uBoard; varying float vG; varying float vGust; varying vec2 vXZ;`);
+        .replace('#include <common>', `#include <common>\n${NOISE}\nuniform sampler2D uBoard; uniform float uWet, uCover; varying float vG; varying float vGust; varying vec2 vXZ;`)
+        .replace('#include <normal_fragment_maps>', weather('smoothstep(.5, 1., vG)', '(.65 * vnoise(vXZ * 3.1) + .35 * vnoise(vXZ * 13.))', flutter ? '.42' : terrain ? '.88' : '.78'));
       if (terrain && ar) {
         // 자라기 전의 땅은 탁자 사진과 이음매 없이 이어져야 하므로 조명을 받지 않은 사진 색을 그대로 낸다
         s.fragmentShader = s.fragmentShader
@@ -149,15 +159,15 @@
     const sky = new T.Mesh(new T.SphereGeometry(150, 32, 20), new T.ShaderMaterial({
       side: T.BackSide, depthWrite: false, uniforms: U,
       vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir, uSunColor, uSky, uHorizon; uniform float uNight, uTime; ${NOISE}
+      fragmentShader: `varying vec3 vDir; uniform vec3 uSunDir, uSunColor, uSky, uHorizon; uniform float uNight, uTime, uGrey; ${NOISE}
         void main(){ vec3 d = normalize(vDir); float y = max(d.y, 0.);
           vec3 c = mix(uHorizon, uSky, pow(y, .5));
           float s = max(dot(d, normalize(uSunDir)), 0.);
-          c += uSunColor * (.35 * pow(s, 24.) + .16 * pow(s, 5.)) * (1. - .7 * uNight);
-          c = mix(c, mix(vec3(1., .97, .86), vec3(.93, .95, 1.), uNight), smoothstep(.9988, .9992, s) * step(.02, d.y));
+          c += uSunColor * (.35 * pow(s, 24.) + .16 * pow(s, 5.)) * (1. - .7 * uNight) * (1. - uGrey);
+          c = mix(c, mix(vec3(1., .97, .86), vec3(.93, .95, 1.), uNight), smoothstep(.9988, .9992, s) * step(.02, d.y) * (1. - uGrey));
           vec2 g = vec2(atan(d.z, d.x) * 46., d.y * 74.); vec2 id = floor(g); float r = h21(id);
           float star = step(.93, r) * smoothstep(.16, .02, length(fract(g) - .5 - .3 * (vec2(h21(id + 3.), h21(id + 7.)) - .5)));
-          c += star * uNight * smoothstep(.04, .3, d.y) * (.55 + .45 * sin(uTime * (1. + 3. * r) + r * 90.));
+          c += star * uNight * (1. - uGrey) * smoothstep(.04, .3, d.y) * (.55 + .45 * sin(uTime * (1. + 3. * r) + r * 90.));
           gl_FragColor = vec4(c, 1.);
           #include <encodings_fragment>
         }`,
@@ -178,12 +188,18 @@
     let mode = 'wide', given = null, photoView = null;
     let world = null, terrain = null, animals = [], tokens = null, houses = [], lampMat = null;
     const solid = new T.MeshLambertMaterial({ vertexColors: true });
+    // 집은 지붕에 눈이 쌓인다
+    const roofed = new T.MeshLambertMaterial({ vertexColors: true });
+    roofed.onBeforeCompile = s => {
+      Object.assign(s.uniforms, { uWet: U.uWet, uCover: U.uCover });
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uWet, uCover;').replace('#include <normal_fragment_maps>', weather('1.', '.4', '.9'));
+    };
 
     function dispose(root) {
       root.traverse(o => {
         if (o.geometry) o.geometry.dispose();
         if (o.customDepthMaterial) o.customDepthMaterial.dispose();
-        if (o.material && o.material !== solid) o.material.dispose();
+        if (o.material && o.material !== solid && o.material !== roofed) o.material.dispose();
         if (o.isInstancedMesh) o.dispose();
       });
       scene.remove(root);
@@ -351,9 +367,13 @@
         vertexShader: `${COMMON} attribute float aDepth, aDelay; varying float vDepth, vG, vFog; varying vec3 vPos;
           void main(){ vG = growAt(aDelay); vDepth = aDepth; vec3 q = position; q.y = position.y * vG + .008 * sin(q.x * 5. + uTime * 1.3) * cos(q.z * 4. - uTime);
             vPos = q; vec4 mv = viewMatrix * vec4(q, 1.); vFog = -mv.z; gl_Position = projectionMatrix * mv; }`,
-        fragmentShader: `${NOISE} uniform float uTime, uNight, uFogNear, uFogFar; uniform vec3 uSunDir, uSunColor, uSky, uHorizon, uAmbient;
+        fragmentShader: `${NOISE} uniform float uTime, uRain, uNight, uFogNear, uFogFar; uniform vec3 uSunDir, uSunColor, uSky, uHorizon, uAmbient;
           varying float vDepth, vG, vFog; varying vec3 vPos;
           float waves(vec2 p){ return vnoise(p * 3.2 + vec2(uTime * .32, uTime * .11)) + .6 * vnoise(p * 7.1 - vec2(uTime * .25, -uTime * .37)) + .3 * vnoise(p * 15. + vec2(-uTime * .5, uTime * .4)); }
+          // 빗방울이 떨어진 자리마다 동그란 물결이 퍼진다
+          float ring(vec2 p, float k){ vec2 g = p * 4.5 + k * 17.3, id = floor(g); float t = uTime * 1.3 + h21(id + k) * 9., n = floor(t), a = t - n;
+            vec2 c = .5 + .5 * (vec2(h21(id + n), h21(id + n + 5.)) - .5); float d = length(fract(g) - c);
+            return smoothstep(.05, .0, abs(d - a * .26)) * (1. - a) * step(h21(id + n * 1.7), .7); }
           void main(){
             float w = waves(vPos.xz), e = .035;
             vec3 n = normalize(vec3(w - waves(vPos.xz + vec2(e, 0.)), .32, w - waves(vPos.xz + vec2(0., e))));
@@ -367,6 +387,7 @@
             vec3 c = body * lit;
             c = mix(c, mix(uHorizon, uSky, .45), fres);
             vec3 soft = normalize(n + vec3(0., 1.2, 0.)); c += uSunColor * (.5 * pow(max(dot(reflect(-v, soft), l), 0.), 60.) + .22 * pow(max(dot(reflect(-v, n), l), 0.), 70.));
+            c += (uAmbient + .06) * .55 * uRain * (ring(vPos.xz, 0.) + ring(vPos.xz, 1.));
             float shore = vDepth + .018 * sin(uTime * 1.4 + 9. * vnoise(vPos.xz * 2.));
             float foam = smoothstep(.045, .015, shore) + .7 * smoothstep(.012, .0, abs(shore - .075)) * vnoise(vPos.xz * 11.);
             c = mix(c, lit * vec3(.96, .98, .95), clamp(foam, 0., 1.) * .75);
@@ -537,7 +558,7 @@
       lampMat = new T.MeshBasicMaterial({ color: '#5b6f7c' });
       const smoke = [];
       for (const h of houses) {
-        const m = M.house(h.tall), g = new T.Group(), walls = new T.Mesh(m.walls, solid);
+        const m = M.house(h.tall), g = new T.Group(), walls = new T.Mesh(m.walls, roofed);
         walls.castShadow = walls.receiveShadow = true;
         g.add(walls, new T.Mesh(m.windows, lampMat));
         h.scale = h.tall ? 1.18 : 1.05;
@@ -566,7 +587,7 @@
       g.setAttribute('aDelay', new T.Float32BufferAttribute(list.map(p => p[4]), 1));
       const mesh = new T.Points(g, new T.ShaderMaterial({
         transparent: true, depthWrite: false, uniforms: U, blending: additive ? T.AdditiveBlending : T.NormalBlending,
-        vertexShader: `${COMMON} uniform float uPixel, uNight; attribute float aSeed, aDelay; varying float vAlpha;
+        vertexShader: `${COMMON} uniform float uPixel, uNight, uRain, uSnow; attribute float aSeed, aDelay; varying float vAlpha;
           void main(){ vec3 p = position; float size = .1; vAlpha = 1.; ${move}
             vAlpha *= smoothstep(.8, 1., growAt(aDelay)); vec4 mv = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * mv; gl_PointSize = size * uPixel / -mv.z; }`,
         fragmentShader: `uniform vec3 uAmbient, uSunColor; uniform float uNight; varying float vAlpha;
@@ -591,8 +612,70 @@
       }
       if (list.length) world.add(points(list, `
           float s = aSeed * 60.; p += vec3(sin(uTime * .5 + s) * .28, sin(uTime * .8 + s * 2.) * .12, cos(uTime * .42 + s * 1.7) * .28);
-          float blink = .5 + .5 * sin(uTime * 2.1 + s * 5.); size = mix(.028, .1, uNight); vAlpha = mix(.4, blink, uNight);`,
+          float blink = .5 + .5 * sin(uTime * 2.1 + s * 5.); size = mix(.028, .1, uNight); vAlpha = mix(.4, blink, uNight) * (1. - max(uRain, uSnow));`,
         'vec3 c = mix(vec3(1., .95, .75), vec3(.95, 1., .4), uNight); float s = smoothstep(.5, .0, length(gl_PointCoord - .5)); s *= mix(1., s, uNight);', true));
+    }
+
+    // ---- 비와 눈 ----
+    // 상자 하나를 채운 알갱이를 떨어뜨리고 바닥에 닿으면 위에서 다시 내린다. 게임판 AR에서는 판 위에만 내린다.
+    const fall = { uCenter: { value: new T.Vector3() }, uBox: { value: new T.Vector3(1, 1, 1) }, uEdge: { value: new T.Vector2() } };
+    function makeFall(count, rain) {
+      const g = new T.InstancedBufferGeometry(), rnd = random(rain ? 71 : 72);
+      g.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+      g.setIndex([0, 1, 2, 0, 2, 3]);
+      g.setAttribute('aAt', new T.InstancedBufferAttribute(Float32Array.from({ length: count * 4 }, rnd), 4));
+      g.instanceCount = count;
+      const mesh = new T.Mesh(g, new T.ShaderMaterial({
+        transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...U, ...fall },
+        vertexShader: `uniform float uTime, uGrow, uPixel, uRain, uSnow; uniform vec3 uCenter, uBox; uniform vec2 uEdge; attribute vec4 aAt; varying vec2 vQ; varying float vAlpha;
+          void main(){
+            vQ = position.xy; float amount = ${rain ? 'uRain' : 'uSnow'};
+            vec3 go = ${rain ? 'vec3(1.1, -9.5 - 2.5 * aAt.w, .5)' : 'vec3(.28, -.75 - .5 * aAt.w, .14)'};
+            vec3 p = aAt.xyz * uBox + go * uTime;
+            ${rain ? '' : 'p.xz += .22 * vec2(sin(uTime * 1.1 + aAt.w * 40.), cos(uTime * .9 + aAt.w * 57.));'}
+            vec3 low = uCenter - vec3(.5, 0., .5) * uBox;
+            p = low + mod(p - low, uBox);
+            vec4 mv = viewMatrix * vec4(p, 1.); float far = max(-mv.z, .1), px = far / uPixel;
+            // 알갱이가 한 화소보다 가늘어지면 굵기를 지키고 대신 옅게 그린다
+            ${rain ? `float wide = max(.0075, px * .8); vec3 along = normalize((viewMatrix * vec4(go, 0.)).xyz); vec2 side = normalize(vec2(-along.y, along.x) + 1e-5);
+            mv.xyz += along * position.y * (.17 + .1 * aAt.w); mv.xy += side * position.x * wide;`
+    : 'float wide = max(.022 + .024 * aAt.w, px * 1.1); mv.xy += position.xy * wide;'}
+            vAlpha = smoothstep(1.2, 3.5, far) * step(aAt.w * .98, amount) * smoothstep(0., .25, amount) * smoothstep(.15, .6, uGrow) * smoothstep(0., .12, (p.y - low.y) / uBox.y + .06) * smoothstep(1., .8, (p.y - low.y) / uBox.y);
+            // 판의 가장자리에서 흩어진다
+            if (uEdge.x > 0.) vAlpha *= smoothstep(1.06, .92, length(pow(abs(p.xz) / uEdge, vec2(4.))));
+            gl_Position = projectionMatrix * mv;
+          }`,
+        fragmentShader: `uniform vec3 uAmbient, uSunColor; varying vec2 vQ; varying float vAlpha;
+          void main(){
+            if (vAlpha < .01) discard;
+            ${rain ? 'float s = (1. - vQ.x * vQ.x) * smoothstep(1., .3, abs(vQ.y)) * .5; vec3 c = vec3(.8, .9, 1.) * (uAmbient * 1.25 + .1);'
+    : 'float s = smoothstep(1., .25, length(vQ)) * .92; vec3 c = vec3(1.) * (uAmbient * 1.35 + uSunColor * .3 + .1);'}
+            gl_FragColor = vec4(c, s * vAlpha);
+            #include <encodings_fragment>
+          }`,
+      }));
+      mesh.renderOrder = 5;
+      mesh.frustumCulled = false;
+      mesh.visible = false;
+      scene.add(mesh);
+      return mesh;
+    }
+    const rainFall = makeFall(small ? 2600 : 4200, true), snowFall = makeFall(small ? 2600 : 4200, false);
+    function placeFall() {
+      if (mode === 'ar' && terrain) {
+        fall.uEdge.value.set(terrain.halfX + 0.1, terrain.halfZ + 0.1);
+        fall.uBox.value.set(terrain.halfX * 2 + 0.6, 4.6, terrain.halfZ * 2 + 0.6);
+        fall.uCenter.value.set(0, 0, 0);
+        rainFall.geometry.instanceCount = 1000; snowFall.geometry.instanceCount = 900;
+      } else {
+        fall.uEdge.value.set(0, 0);
+        fall.uBox.value.set(24, 11, 24);
+        // 카메라와 판 사이를 채운다
+        fall.uCenter.value.copy(camera.position).lerp(controls.target, 0.55).setY(-0.2);
+        rainFall.geometry.instanceCount = snowFall.geometry.instanceCount = small ? 2600 : 4200;
+      }
+      rainFall.visible = U.uRain.value > 0.01;
+      snowFall.visible = U.uSnow.value > 0.01;
     }
 
     // ---- 동물의 움직임 ----
@@ -737,7 +820,7 @@
     }
 
     // ---- 화면과 시간 ----
-    const state = { clock: 99, playing: true, hour: 0.1, goal: null, flow: true, wind: 1, from: null };
+    const state = { clock: 99, playing: true, hour: 0.1, goal: null, flow: true, wind: 1, from: null, weather: null };
     const view = { az: 0.42, polar: 1.25, dist: 12, az0: 0, polar0: 0.06 };
     function fit() {
       if (framed) return;
@@ -776,12 +859,18 @@
 
     const backdrop = U.uBase.value;
     const cur = { zenith: new T.Color(), horizon: new T.Color(), sun: new T.Color(), up: new T.Color(), down: new T.Color() };
+    const grey = new T.Color();
+    const dull = (c, k, dim) => { const v = (0.3 * c.r + 0.55 * c.g + 0.15 * c.b) * dim; return c.lerp(grey.setRGB(v * 0.93, v, v * 1.1), k); };
     function light(h) {
       let i = 0;
       while (i < KEYS.length - 2 && KEYS[i + 1].t <= h) i++;
       const a = KEYS[i], b = KEYS[i + 1], k = smooth(0, 1, (h - a.t) / (b.t - a.t));
       for (const n in cur) cur[n].copy(a[n]).lerp(b[n], k);
-      const power = lerp(a.power, b.power, k), fill = lerp(a.fill, b.fill, k), az = T.MathUtils.degToRad(lerp(a.az, b.az, k)), el = T.MathUtils.degToRad(lerp(a.el, b.el, k));
+      // 비나 눈이 오면 해가 가려지고 하늘빛이 잿빛으로 가라앉는다
+      const rain = U.uRain.value, snow = U.uSnow.value, over = U.uGrey.value = Math.max(rain, snow);
+      dull(cur.zenith, 0.82 * over, 1.05 - 0.2 * rain + 0.35 * snow); dull(cur.horizon, 0.75 * over, 0.82 - 0.2 * rain + 0.1 * snow);
+      dull(cur.sun, 0.6 * over, 1); dull(cur.up, 0.6 * over, 1 - 0.12 * rain);
+      const power = lerp(a.power, b.power, k) * (1 - 0.72 * rain) * (1 - 0.55 * snow), fill = lerp(a.fill, b.fill, k) * (1 + 0.12 * snow), az = T.MathUtils.degToRad(lerp(a.az, b.az, k)), el = T.MathUtils.degToRad(lerp(a.el, b.el, k));
       const dir = U.uSunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * -Math.cos(az)).normalize();
       // 해가 화면 뒤쪽에서 비치면 물과 들판이 더 반짝인다
       sun.position.copy(dir).multiplyScalar(18);
@@ -794,10 +883,15 @@
       // 탁자 사진도 시간에 맞춰 노을빛과 달빛으로 물들인다
       const dusk = smooth(44, 14, T.MathUtils.radToDeg(el)) * (1 - U.uNight.value), n = U.uNight.value;
       U.uTint.value.setRGB(lerp(1, 0.13, n), lerp(1, 0.18, n) * (1 - 0.24 * dusk), lerp(1, 0.36, n) * (1 - 0.42 * dusk));
+      dull(U.uTint.value, 0.5 * over, 1).multiplyScalar(1 - 0.3 * rain - 0.12 * snow);
       U.uBack.value.copy(backdrop).multiply(U.uTint.value);
       if (mode === 'ar') scene.background.copy(U.uBack.value);
       scene.fog.color.copy(cur.horizon);
       cloudMat.emissive.copy(cur.horizon);
+      cloudMat.color.setScalar(1 - 0.45 * rain - 0.2 * snow);
+      const clear = view.dist + 52 - 22 * over;
+      U.uFogFar.value = scene.fog.far = clear;
+      U.uFogNear.value = scene.fog.near = view.dist + 4 - 7 * rain - 2 * snow;
       if (lampMat) lampMat.color.set('#4f6470').lerp(new T.Color('#ffc866'), smooth(0.05, 0.5, U.uNight.value));
     }
 
@@ -813,6 +907,13 @@
         const gap = (state.goal - state.hour + 1) % 1;
         if (gap < 0.004 || gap > 0.996) { state.hour = state.goal; state.goal = null; } else state.hour = (state.hour + Math.min(gap, Math.max(0.03, gap) * dt * 1.8)) % 1;
       } else if (state.flow && !intro) state.hour = (state.hour + live / 80) % 1;
+      // 비와 눈은 서서히 시작하고 그친다. 눈은 천천히 쌓이고 더 천천히 녹는다.
+      const ease = (u, to, up, down) => { u.value += clamp(to - u.value, -dt / down, dt / up); };
+      ease(U.uRain, +(state.weather === 'rain'), 1.6, 1.4);
+      ease(U.uSnow, +(state.weather === 'snow'), 1.6, 1.4);
+      ease(U.uWet, +(state.weather === 'rain'), 3, 6);
+      ease(U.uCover, +(state.weather === 'snow'), 9, 4);
+      U.uWind.value = 1 + 0.5 * U.uRain.value;
       light(state.hour);
 
       moveTokens(state.clock);
@@ -840,6 +941,7 @@
       // 땅속으로 들어가지 않게 한다
       if (terrain && !intro) camera.position.y = Math.max(camera.position.y, terrain.at(camera.position.x, camera.position.z) + 0.35);
       sky.position.copy(camera.position);
+      placeFall();
       renderer.render(scene, camera);
     }
 
@@ -924,6 +1026,9 @@
       state.goal = state.flow ? null : HOURS[name];
     }
 
+    // 하루의 어느 때와도 함께 고를 수 있다. null이면 맑다.
+    function setWeather(name) { state.weather = name; }
+
     // 화면을 w×h 그림에 맞춰 바꾸고, 되돌리는 함수를 돌려준다. 화면에서 짧은 쪽으로 보이던 범위를 그림의 짧은 쪽에 맞춘다.
     let framed = false;
     function frameTo(w, h, k) {
@@ -988,7 +1093,7 @@
     fit();
     requestAnimationFrame(frame);
     return {
-      setBoard, setMode, capture, film, get mode() { return mode; }, replay, setTime, step, state, camera, controls, renderer,
+      setBoard, setMode, capture, film, get mode() { return mode; }, replay, setTime, setWeather, step, state, camera, controls, renderer,
       setPlaying(on) { state.playing = on; if (on) return; if (state.clock < INTRO) state.clock = INTRO; },
       setVisible(on) { visible = on; },
       VIEW,

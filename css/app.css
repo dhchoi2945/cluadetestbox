@@ -31,7 +31,7 @@ progress { display: block; width: 220px; height: 6px; margin: 12px auto 0; accen
 .group button { background: transparent; border-radius: 7px; padding: 0 9.9px; }
 .group button:hover { background: #eaf0ea; }
 .group button[aria-pressed=true] { background: var(--water); color: #fff; }
-.modes { display: flex; gap: 8px; }
+.modes, .when { display: flex; gap: 8px; }
 .shots { background: #39418a; }
 #dock .shots { flex: none; width: auto; }
 .shots button { gap: 5.4px; color: #fff; }
@@ -124,8 +124,10 @@ legend { font-weight: 600; float: left; padding: 0; }
   #dock { gap: 5.4px; }
   #dock .group { width: 100%; }
   #dock .group button { flex: 1 1 auto; padding: 0 5.4px; font-size: 11.7px; }
-  .modes { width: 100%; }
-  #dock .modes .group:first-child { flex: 1; width: auto; }
+  .modes, .when { width: 100%; gap: 5.4px; }
+  #dock .modes .group:first-child, #dock .when .group:first-child { flex: 1; width: auto; }
+  #dock .when .group:last-child { width: auto; }
+  #dock .when .group:last-child button { padding: 0 12px; }
   #dock .modes .shots { width: auto; }
   .photo { width: 100%; margin: 0; }
   .photo .main { flex: 1; padding: 0 7.2px; }

@@ -103,6 +103,12 @@
     scene.setTime(b.dataset.hour);
     press(b.parentElement, o => o === b);
   }));
+  // 비와 눈은 시간과 따로 켜고, 다시 누르면 그친다
+  document.querySelectorAll('[data-weather]').forEach(b => b.addEventListener('click', () => {
+    const on = b.getAttribute('aria-pressed') !== 'true';
+    scene.setWeather(on ? b.dataset.weather : null);
+    press(b.parentElement, o => on && o === b);
+  }));
   function useMode(name) {
     scene.setMode(name);
     document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === name)));
