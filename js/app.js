@@ -7,7 +7,7 @@
 
   let board = B.sample();       // 지금 보고 있는 풍경
   let draft = null;             // 고치는 중인 판 { side, cells, conf, fixed }
-  let photo = null;             // { canvas, data, corners, feats, flat }
+  let photo = null;             // { canvas, data, corners, at, flat }
   let picked = 0, history = [], shown = null;
   let snap = null;              // 풍경의 바탕이 된 사진 { canvas, H, view, flat }
 
@@ -539,11 +539,12 @@
   $('alignBack').addEventListener('click', () => { photo = null; show('watch'); });
   $('read').addEventListener('click', () => {
     const cells = B.cellsOf(photo.side), H = homography();
-    photo.feats = V.sampleCells(photo.data, H, cells);
-    const got = V.classify(photo.feats);
+    const read = V.readBoard(photo.data, H, cells), got = read.cells;
+    photo.at = read.at;
+    photo.tall = got.some(g => g.h);
     draft = {
       side: photo.side, fixed: {}, conf: got.map(g => g.conf),
-      cells: got.map((g, i) => B.normalize({ k: g.k, a: g.cube ? B.defaultAnimal(g.k, i) : null })),
+      cells: got.map((g, i) => B.normalize({ k: g.k, h: g.h || undefined, a: g.cube ? B.defaultAnimal(g.k, i) : null })),
     };
     photo.flat = flatten(H, photo);
     openEdit();
@@ -606,7 +607,7 @@
     $('editT').textContent = photo ? '읽은 결과를 확인해 주세요' : '칸을 눌러 판을 꾸며 보세요';
     $('hint').textContent = !photo ? '칸을 고르고 지형을 정합니다. 고른 칸을 다시 누르면 높이가 바뀝니다.'
       : (unsure ? `${draft.cells.length}칸 중 ${unsure}칸은 확실하지 않아 노란색으로 표시했습니다. ` : '')
-        + (stacked ? '위에서 찍은 사진으로는 높이를 알 수 없어 기본값을 넣었습니다. 고른 칸을 다시 누르면 높이가 바뀝니다.' : '틀린 칸을 눌러 고쳐 주세요.');
+        + (stacked ? (photo.tall ? '높이는 보이는 옆면으로 짐작했습니다.' : '바로 위에서 찍어 높이를 알 수 없어 기본값을 넣었습니다.') + ' 고른 칸을 다시 누르면 높이가 바뀝니다.' : '틀린 칸을 눌러 고쳐 주세요.');
     $('tilt').hidden = !(photo && isTilted(photo.corners));
     $('cellName').textContent = `${p.c + 1}번째 줄 ${p.r + 1}번째 칸`;
     press($('kinds'), b => b.dataset.k === c.k);
@@ -650,10 +651,10 @@
   // 고친 칸의 실제 색을 기준으로 손대지 않은 칸을 다시 읽는다
   function relearn() {
     let n = 0;
-    V.classify(photo.feats, draft.fixed).forEach((g, i) => {
+    V.readBoard(photo.data, null, B.cellsOf(draft.side), draft.fixed, photo.at).cells.forEach((g, i) => {
       if (draft.fixed[i]) return;
       draft.conf[i] = g.conf;
-      if (g.k !== draft.cells[i].k) { n++; draft.cells[i] = B.normalize({ k: g.k, a: draft.cells[i].a }); }
+      if (g.k !== draft.cells[i].k) { n++; draft.cells[i] = B.normalize({ k: g.k, h: g.h || undefined, a: draft.cells[i].a }); }
     });
     if (n) toast(`고친 색에 맞춰 다른 ${n}칸도 다시 읽었습니다. 되돌리기로 취소할 수 있습니다.`);
   }
