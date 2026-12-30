@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>판들</title>
+<meta name="claude:search" content="보드게임 하모니즈(Harmonies)의 완성된 판 사진을 읽어 강, 들판, 숲, 산, 집, 동물이 움직이는 3D 자연 풍경으로 바꾸는 페이지. 사진을 넣고 네 귀퉁이 칸을 맞춘 뒤 칸을 고치면 토큰이 풍경으로 자라난다. 화면 전체가 미니어처 디오라마 같은 3D 풍경이며 낮, 노을, 밤이 바뀐다. 게임판 AR을 고르면 찍은 사진 속 게임판 위에서만 자연이 자라고, 캡처를 누르면 인스타그램 피드와 스토리 크기의 사진이나 풍경으로 변하는 과정의 영상이 만들어진다. Board game photo to animated landscape diorama.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="완성한 보드게임 판을 찍으면 움직이는 자연 풍경으로 바꿔 주는 비공식 팬 앱입니다.">
+<meta property="og:title" content="판들">
+<meta property="og:description" content="완성한 보드게임 판을 찍으면 움직이는 자연 풍경이 됩니다.">
+<meta name="theme-color" content="#17404a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<link rel="stylesheet" href="css/app.css?v=1.0.0">
+</head>
+<body>
+<canvas id="view" aria-label="게임판으로 만든 움직이는 풍경. 끌어서 돌려 보고, 두 손가락이나 휠로 확대합니다."></canvas>
+
+<main id="watch">
+  <header>
+    <h1><img id="logo" alt="판들"></h1>
+    <button id="info" aria-label="앱 정보">정보</button>
+  </header>
+  <p id="load" role="status">풍경을 준비하고 있습니다. <progress id="bar" max="9" value="0"></progress></p>
+  <footer id="dock" hidden>
+    <div class="picks">
+      <div class="drop">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>보기</small><span>넓은 자연</span></button>
+        <div class="menu" role="group" aria-label="보기" hidden>
+          <button data-mode="wide" aria-pressed="true">넓은 자연</button>
+          <button data-mode="ar" aria-pressed="false">게임판 AR</button>
+        </div>
+      </div>
+      <div class="drop">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>시간</small><span>하루 흐름</span></button>
+        <div class="menu" role="group" aria-label="시간" hidden>
+          <button data-hour="flow" aria-pressed="true">하루 흐름</button>
+          <button data-hour="day" aria-pressed="false">낮</button>
+          <button data-hour="sunset" aria-pressed="false">노을</button>
+          <button data-hour="night" aria-pressed="false">밤</button>
+        </div>
+      </div>
+      <div class="drop">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>날씨</small><span>맑음</span></button>
+        <div class="menu" role="group" aria-label="날씨" hidden>
+          <button data-weather="clear" aria-pressed="true">맑음</button>
+          <button data-weather="rain" aria-pressed="false">비</button>
+          <button data-weather="snow" aria-pressed="false">눈</button>
+        </div>
+      </div>
+      <div class="drop shots">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>촬영</small><span>사진·영상</span></button>
+        <div class="menu" role="group" aria-label="촬영" hidden>
+          <button id="capture" aria-label="사진 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="12.8" r="3.7"/></svg>사진</button>
+          <button id="film" aria-label="변신 영상 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg>영상</button>
+        </div>
+      </div>
+    </div>
+    <div class="group" role="group" aria-label="풍경">
+      <button id="play">멈추기</button>
+      <button id="again">변신 다시 보기</button>
+      <button id="fix">칸 고치기</button>
+    </div>
+    <div class="photo">
+      <label class="main shoot"><input id="shoot" type="file" accept="image/*" capture="environment">게임판 찍기</label>
+      <label class="main pick"><input id="pick" type="file" accept="image/*"><span class="fine">게임판 사진 넣기</span><span class="coarse">사진 고르기</span></label>
+    </div>
+  </footer>
+</main>
+
+<section id="align" class="sheet" hidden aria-labelledby="alignT">
+  <div class="stage" id="stage">
+    <canvas id="photo"></canvas>
+    <div id="dots"></div>
+    <canvas id="loupe" width="132" height="132" hidden></canvas>
+    <div class="group zoom" role="group" aria-label="사진 크기">
+      <button id="zoomOut" aria-label="사진 작게">−</button>
+      <button id="zoomIn" aria-label="사진 크게">+</button>
+    </div>
+  </div>
+  <div class="panel">
+    <h2 id="alignT">네 점을 귀퉁이 칸에 맞춰 주세요</h2>
+    <p>점을 끌어 맨 끝 네 칸의 바닥 한가운데에 놓으면 흰 선이 칸마다 겹칩니다. 토큰 윗면이 아니라 판에 그려진 육각형에 맞춥니다. <span class="coarse">두 손가락으로 사진을 키우고, 점이 없는 곳을 끌어 옮깁니다.</span><span class="fine">휠로 사진을 키우고, 점이 없는 곳을 끌어 옮깁니다. 점을 고른 뒤 화살표 키로도 움직입니다.</span></p>
+    <div class="row">
+      <div class="group" role="group" aria-label="게임판 면" id="sides"></div>
+      <button id="turn">배열 90° 돌리기</button>
+    </div>
+    <div class="row end">
+      <button id="alignBack">취소</button>
+      <button id="read" class="main">칸 읽기</button>
+    </div>
+  </div>
+</section>
+
+<section id="edit" class="sheet" hidden aria-labelledby="editT">
+  <div class="stage"><svg id="board" role="group" aria-label="게임판 칸"></svg></div>
+  <div class="panel">
+    <h2 id="editT">읽은 결과를 확인해 주세요</h2>
+    <p id="hint"></p>
+    <p id="tilt" hidden>많이 비스듬한 사진이라 종류와 높이가 틀릴 수 있습니다.</p>
+    <div class="group" role="group" aria-label="게임판 면" id="sidesEdit"></div>
+    <fieldset><legend id="cellName">선택한 칸</legend>
+      <div id="kinds"></div>
+      <div class="line" id="heightLine"><span>높이</span><div class="group" id="heights" role="group" aria-label="높이"></div></div>
+      <div class="line" id="animalLine"><span>동물</span><div id="animals" role="group" aria-label="동물"></div></div>
+    </fieldset>
+    <div class="row">
+      <button id="undo" disabled>되돌리기</button>
+      <button id="clear">모두 비우기</button>
+      <button id="realign" hidden>다시 맞추기</button>
+    </div>
+    <div class="row end">
+      <button id="editBack">취소</button>
+      <button id="make" class="main">풍경 만들기</button>
+    </div>
+  </div>
+</section>
+
+<section id="shot" class="sheet" hidden aria-labelledby="shotT">
+  <div class="stage"><img id="shotImg" alt="공유용으로 찍은 풍경 사진"><canvas id="shotLive" hidden aria-hidden="true"></canvas><video id="shotVideo" hidden controls loop muted playsinline aria-label="공유용으로 만든 변신 영상"></video></div>
+  <div class="panel">
+    <h2 id="shotT">인스타에 올릴 사진</h2>
+    <div class="group" role="group" aria-label="크기">
+      <button data-size="feed" aria-pressed="true">피드 4:5</button>
+      <button data-size="story" aria-pressed="false">스토리·릴스 9:16</button>
+    </div>
+    <p id="making" hidden><span id="makingText" role="status"></span><progress id="makingBar" max="1" value="0"></progress></p>
+    <p id="shotHint">사진을 저장한 뒤 인스타그램에서 골라 올리세요. 사진을 길게 눌러 저장할 수도 있습니다.</p>
+    <div class="row end">
+      <button id="shotBack">닫기</button>
+      <button id="share" hidden>공유하기</button>
+      <button id="save" class="main">사진 저장</button>
+    </div>
+  </div>
+</section>
+<dialog id="about" aria-labelledby="aboutT">
+  <h2 id="aboutT">판들 <span id="version"></span></h2>
+  <p>완성한 보드게임 판을 찍으면 그 자리에 자연 풍경이 자라나는 무료 앱입니다. 보드게임 하모니즈(Harmonies)의 판에 맞춰 만들었습니다.</p>
+  <p>팬이 만든 <b>비공식 앱</b>입니다. 게임을 만들고 펴낸 Libellud, Asmodee, 코리아보드게임즈와 관계가 없으며 승인이나 후원을 받지 않았습니다. 게임 이름의 권리는 각 권리자에게 있습니다.</p>
+  <p>사진은 이 기기 안에서만 처리하며 어디로도 보내지 않습니다. 마지막 사진 한 장은 다시 열 때 쓰려고 이 브라우저에 남습니다.</p>
+  <div class="row"><button id="forget">남은 사진 지우기</button><a id="feedback" target="_blank" rel="noopener">의견 보내기</a><button id="aboutClose" class="main">닫기</button></div>
+</dialog>
+<div id="flash" aria-hidden="true"></div>
+
+<p id="toast" role="status" aria-live="polite"></p>
+
+<script>
+  // 라이브러리를 받는 동안 진행 정도를 보여 주고, 받지 못하면 이유를 알린다
+  self.stepLoad = () => { document.getElementById('bar').value++; };
+  self.failLoad = () => { document.getElementById('load').textContent = '3D 라이브러리를 받지 못했습니다. 인터넷 연결을 확인하고 새로 고쳐 주세요.'; };
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" onload="stepLoad()" onerror="failLoad()"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js" onload="stepLoad()" onerror="failLoad()"></script>
+<script src="js/brand.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/board.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/vision.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/terrain.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/models.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/scene.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/app.js?v=1.0.0" onload="stepLoad()"></script>
+</body>
+</html>
