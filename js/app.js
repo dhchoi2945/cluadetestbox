@@ -103,12 +103,39 @@
     scene.setTime(b.dataset.hour);
     press(b.parentElement, o => o === b);
   }));
-  // 비와 눈은 시간과 따로 켜고, 다시 누르면 그친다
   document.querySelectorAll('[data-weather]').forEach(b => b.addEventListener('click', () => {
-    const on = b.getAttribute('aria-pressed') !== 'true';
-    scene.setWeather(on ? b.dataset.weather : null);
-    press(b.parentElement, o => on && o === b);
+    scene.setWeather(b.dataset.weather === 'clear' ? null : b.dataset.weather);
+    press(b.parentElement, o => o === b);
   }));
+
+  // ---- 눌러서 고르는 목록 ----
+  const drops = [...document.querySelectorAll('.drop')];
+  function openDrop(which) {
+    for (const d of drops) {
+      const on = d === which;
+      d.querySelector('.menu').hidden = !on;
+      d.querySelector('.open').setAttribute('aria-expanded', String(on));
+    }
+  }
+  for (const d of drops) {
+    const head = d.querySelector('.open'), menu = d.querySelector('.menu');
+    head.addEventListener('click', () => {
+      openDrop(menu.hidden ? d : null);
+      if (!menu.hidden) (menu.querySelector('[aria-pressed=true]') || menu.querySelector('button')).focus({ preventScroll: true });
+    });
+    menu.addEventListener('click', e => { if (e.target.closest('button')) { openDrop(null); head.focus({ preventScroll: true }); } });
+    // 고른 것이 바뀌면 줄에도 그 이름을 보여 준다
+    if (menu.querySelector('[aria-pressed]')) new MutationObserver(() => {
+      const now = menu.querySelector('[aria-pressed=true]');
+      if (now) head.querySelector('span').textContent = now.textContent;
+    }).observe(menu, { subtree: true, attributeFilter: ['aria-pressed'] });
+  }
+  document.addEventListener('pointerdown', e => { if (!e.target.closest('.drop')) openDrop(null); });
+  document.addEventListener('keydown', e => {
+    const d = e.key === 'Escape' && drops.find(o => !o.querySelector('.menu').hidden);
+    if (d) { openDrop(null); d.querySelector('.open').focus(); }
+  });
+
   function useMode(name) {
     scene.setMode(name);
     document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === name)));

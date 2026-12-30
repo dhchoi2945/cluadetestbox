@@ -27,27 +27,38 @@
   </header>
   <p id="load" role="status">풍경을 준비하고 있습니다. <progress id="bar" max="9" value="0"></progress></p>
   <footer id="dock" hidden>
-    <div class="modes">
-      <div class="group" role="group" aria-label="보기 방식">
-        <button data-mode="wide" aria-pressed="true">넓은 자연</button>
-        <button data-mode="ar" aria-pressed="false">게임판 AR</button>
+    <div class="picks">
+      <div class="drop">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>보기</small><span>넓은 자연</span></button>
+        <div class="menu" role="group" aria-label="보기" hidden>
+          <button data-mode="wide" aria-pressed="true">넓은 자연</button>
+          <button data-mode="ar" aria-pressed="false">게임판 AR</button>
+        </div>
       </div>
-      <div class="group shots" role="group" aria-label="캡처">
-      <button id="capture" aria-label="사진 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="12.8" r="3.7"/></svg>사진</button>
-      <button id="film" aria-label="변신 영상 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg>영상</button>
+      <div class="drop">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>시간</small><span>하루 흐름</span></button>
+        <div class="menu" role="group" aria-label="시간" hidden>
+          <button data-hour="flow" aria-pressed="true">하루 흐름</button>
+          <button data-hour="day" aria-pressed="false">낮</button>
+          <button data-hour="sunset" aria-pressed="false">노을</button>
+          <button data-hour="night" aria-pressed="false">밤</button>
+        </div>
       </div>
-    </div>
-    <div class="when">
-    <div class="group" role="group" aria-label="시간">
-      <button data-hour="flow" aria-pressed="true">하루 흐름</button>
-      <button data-hour="day" aria-pressed="false">낮</button>
-      <button data-hour="sunset" aria-pressed="false">노을</button>
-      <button data-hour="night" aria-pressed="false">밤</button>
-    </div>
-    <div class="group" role="group" aria-label="날씨">
-      <button data-weather="rain" aria-pressed="false">비</button>
-      <button data-weather="snow" aria-pressed="false">눈</button>
-    </div>
+      <div class="drop">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>날씨</small><span>맑음</span></button>
+        <div class="menu" role="group" aria-label="날씨" hidden>
+          <button data-weather="clear" aria-pressed="true">맑음</button>
+          <button data-weather="rain" aria-pressed="false">비</button>
+          <button data-weather="snow" aria-pressed="false">눈</button>
+        </div>
+      </div>
+      <div class="drop shots">
+        <button class="open" aria-haspopup="true" aria-expanded="false"><small>촬영</small><span>사진·영상</span></button>
+        <div class="menu" role="group" aria-label="촬영" hidden>
+          <button id="capture" aria-label="사진 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5L9 4.5h6L16.5 7H20a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 7Z"/><circle cx="12" cy="12.8" r="3.7"/></svg>사진</button>
+          <button id="film" aria-label="변신 영상 캡처"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="13" height="12" rx="2"/><path d="m15.5 10.5 6-3.5v10l-6-3.5"/></svg>영상</button>
+        </div>
+      </div>
     </div>
     <div class="group" role="group" aria-label="풍경">
       <button id="play">멈추기</button>
