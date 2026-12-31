@@ -165,12 +165,14 @@
   const nameOf = () => `${HBrand.file}-${size}.${kind === 'film' ? 'mp4' : 'jpg'}`;
   // 휴대폰의 공유 창을 쓸 수 있으면 인스타그램으로 바로 보낼 수 있다
   function shareFile() {
-    const shot = shots[kind + size];
+    const shot = shots[keyOf()];
     if (!shot || self.claude || !navigator.canShare) return null;
     const file = new File([shot.blob], nameOf(), { type: shot.blob.type });
     return navigator.canShare({ files: [file] }) ? file : null;
   }
 
+  let scenery = { time: 'flow', weather: null }; // 영상의 시간과 날씨
+  const keyOf = () => kind + size + (kind === 'film' ? scenery.time + scenery.weather : '');
   let idle = Promise.resolve();
   let kind = 'photo', job = null; // job: 만들고 있는 영상. stop을 켜면 다음 장면에서 멈춘다.
   const WORDS = {
@@ -227,7 +229,7 @@
     const live = $('shotLive'), x = live.getContext('2d', { alpha: false });
     live.width = w; live.height = h;
     enc.configure(config);
-    const reel = scene.film(w, h, FPS);
+    const reel = scene.film(w, h, FPS, scenery);
     try {
       for (let i = 0; i < reel.frames; i++) {
         if (me.stop) return null;
@@ -262,10 +264,34 @@
     throw last;
   }
 
+  // 고른 크기, 시간, 날씨를 버튼에 보이고, 영상을 만드는 동안에는 바꾸지 못하게 한다
+  function markPicks(busy) {
+    const mark = (name, now) => document.querySelectorAll(`[data-${name}]`).forEach(b => { b.setAttribute('aria-pressed', String(b.getAttribute('data-' + name) === now)); b.disabled = busy; });
+    mark('size', size); mark('film-time', scenery.time); mark('film-weather', scenery.weather || 'clear');
+  }
+  // 이미 만든 영상이면 보여 주고, 아니면 고른 시간과 날씨의 모습을 미리 보여 준다
+  async function pickFilm() {
+    markPicks(false);
+    if (shots[keyOf()]) { showShot(size); return; }
+    const key = keyOf(), live = $('shotLive'), [w, h] = SIZES[size];
+    $('shotVideo').pause();
+    $('shotVideo').hidden = $('share').hidden = $('save').hidden = $('making').hidden = true;
+    live.hidden = $('filmGo').hidden = $('shotHint').hidden = false;
+    $('shotBack').textContent = '닫기';
+    $('shotHint').textContent = '미리보기입니다. 시간과 날씨를 고르고 영상 만들기를 누르세요.';
+    await Promise.all([idle, logo.decode().catch(() => {})]);
+    if (key !== keyOf() || job || $('shot').hidden) return;
+    live.width = w / 2; live.height = h / 2;
+    const x = live.getContext('2d', { alpha: false }), reel = scene.film(w / 2, h / 2, FPS, scenery);
+    try { x.drawImage(reel.still(), 0, 0, w / 2, h / 2); } finally { reel.end(); }
+    drawLogo(x, w / 2, h / 2, size === 'story');
+  }
+
   async function showShot(name) {
     size = name;
-    const key = kind + name, me = { stop: false }, film = kind === 'film';
-    document.querySelectorAll('[data-size]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.size === name)); b.disabled = film && !shots[key]; });
+    const key = keyOf(), me = { stop: false }, film = kind === 'film';
+    markPicks(film && !shots[key]);
+    $('filmGo').hidden = true;
     try {
       if (!shots[key]) {
         job = me;
@@ -285,7 +311,7 @@
         shots[key] = { blob, url: URL.createObjectURL(blob) };
       }
       const url = shots[key].url;
-      if (key !== kind + size) return;
+      if (key !== keyOf()) return;
       if (film) {
         $('shotVideo').src = url;
         $('shotVideo').hidden = false;
@@ -307,7 +333,7 @@
     $('save').hidden = !downloads;
     $('share').hidden = !shareFile();
     $('shotBack').textContent = '닫기';
-    document.querySelectorAll('[data-size]').forEach(b => { b.disabled = false; });
+    markPicks(false);
   }
   function closeShot() {
     if (job) job.stop = true;
@@ -328,13 +354,23 @@
     $('save').textContent = WORDS[what].save;
     $('shotImg').hidden = what === 'film';
     $('shotVideo').hidden = true;
+    $('look').hidden = what === 'photo';
     ready();
     $('shotBack').focus({ preventScroll: true });
-    showShot(size);
+    if (what === 'photo') { $('filmGo').hidden = true; showShot(size); return; }
+    // 지금 보고 있는 시간과 날씨에서 시작한다
+    scenery = { time: document.querySelector('[data-hour][aria-pressed=true]').dataset.hour, weather: scene.state.weather };
+    pickFilm();
   }
   $('capture').addEventListener('click', () => openShot('photo'));
   $('film').addEventListener('click', () => openShot('film'));
-  document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => showShot(b.dataset.size)));
+  document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => {
+    if (kind === 'photo') { showShot(b.dataset.size); return; }
+    size = b.dataset.size; pickFilm();
+  }));
+  document.querySelectorAll('[data-film-time]').forEach(b => b.addEventListener('click', () => { scenery = { ...scenery, time: b.dataset.filmTime }; pickFilm(); }));
+  document.querySelectorAll('[data-film-weather]').forEach(b => b.addEventListener('click', () => { scenery = { ...scenery, weather: b.dataset.filmWeather === 'clear' ? null : b.dataset.filmWeather }; pickFilm(); }));
+  $('filmGo').addEventListener('click', () => showShot(size));
   $('shotBack').addEventListener('click', closeShot);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('shot').hidden) closeShot(); });
   $('share').addEventListener('click', async () => {
@@ -361,7 +397,7 @@
     toast('이 브라우저에 남은 사진을 지웠습니다.');
   });
   $('save').addEventListener('click', async () => {
-    const shot = shots[kind + size], words = WORDS[kind];
+    const shot = shots[keyOf()], words = WORDS[kind];
     if (!shot) return;
     try {
       await downloads.save({ filename: nameOf(), data: shot.blob });

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=1.0.0">
+<link rel="stylesheet" href="css/app.css?v=1.1.0">
 </head>
 <body>
 <canvas id="view" aria-label="게임판으로 만든 움직이는 풍경. 끌어서 돌려 보고, 두 손가락이나 휠로 확대합니다."></canvas>
@@ -128,12 +128,26 @@
       <button data-size="feed" aria-pressed="true">피드 4:5</button>
       <button data-size="story" aria-pressed="false">스토리·릴스 9:16</button>
     </div>
+    <div id="look" hidden>
+      <div class="line"><span>시간</span><div class="group" role="group" aria-label="영상의 시간">
+        <button data-film-time="flow">낮→밤</button>
+        <button data-film-time="day">낮</button>
+        <button data-film-time="sunset">노을</button>
+        <button data-film-time="night">밤</button>
+      </div></div>
+      <div class="line"><span>날씨</span><div class="group" role="group" aria-label="영상의 날씨">
+        <button data-film-weather="clear">맑음</button>
+        <button data-film-weather="rain">비</button>
+        <button data-film-weather="snow">눈</button>
+      </div></div>
+    </div>
     <p id="making" hidden><span id="makingText" role="status"></span><progress id="makingBar" max="1" value="0"></progress></p>
     <p id="shotHint">사진을 저장한 뒤 인스타그램에서 골라 올리세요. 사진을 길게 눌러 저장할 수도 있습니다.</p>
     <div class="row end">
       <button id="shotBack">닫기</button>
       <button id="share" hidden>공유하기</button>
       <button id="save" class="main">사진 저장</button>
+      <button id="filmGo" class="main" hidden>영상 만들기</button>
     </div>
   </div>
 </section>
@@ -155,12 +169,12 @@
 </script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" onload="stepLoad()" onerror="failLoad()"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js" onload="stepLoad()" onerror="failLoad()"></script>
-<script src="js/brand.js?v=1.0.0" onload="stepLoad()"></script>
-<script src="js/board.js?v=1.0.0" onload="stepLoad()"></script>
-<script src="js/vision.js?v=1.0.0" onload="stepLoad()"></script>
-<script src="js/terrain.js?v=1.0.0" onload="stepLoad()"></script>
-<script src="js/models.js?v=1.0.0" onload="stepLoad()"></script>
-<script src="js/scene.js?v=1.0.0" onload="stepLoad()"></script>
-<script src="js/app.js?v=1.0.0" onload="stepLoad()"></script>
+<script src="js/brand.js?v=1.1.0" onload="stepLoad()"></script>
+<script src="js/board.js?v=1.1.0" onload="stepLoad()"></script>
+<script src="js/vision.js?v=1.1.0" onload="stepLoad()"></script>
+<script src="js/terrain.js?v=1.1.0" onload="stepLoad()"></script>
+<script src="js/models.js?v=1.1.0" onload="stepLoad()"></script>
+<script src="js/scene.js?v=1.1.0" onload="stepLoad()"></script>
+<script src="js/app.js?v=1.1.0" onload="stepLoad()"></script>
 </body>
 </html>

@@ -46,6 +46,7 @@ progress { display: block; width: 220px; height: 6px; margin: 12px auto 0; accen
 .shots .open { background: #39418a; color: #fff; }
 .shots .open:hover, .shots .open[aria-expanded=true] { background: #4851a3; }
 .shots .open small { color: #d3d7f5; }
+#look { display: grid; gap: 8px; }
 #making progress { width: 100%; margin: 8px 0 0; }
 #shotImg, #shotLive, #shotVideo { max-width: calc(100% - 32px); max-height: calc(100% - 32px); position: absolute; inset: 0; margin: auto; border-radius: 6px; box-shadow: 0 10px 40px #0008; -webkit-touch-callout: default; }
 #info { min-height: 28.8px; padding: 0 9.9px; background: #17404acc; color: #fff; }
