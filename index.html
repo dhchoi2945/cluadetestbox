@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
-<link rel="stylesheet" href="css/app.css?v=1.2.0">
+<link rel="stylesheet" href="css/app.css?v=1.2.1">
 </head>
 <body>
 <canvas id="view" aria-label="게임판으로 만든 움직이는 풍경. 끌어서 돌려 보고, 두 손가락이나 휠로 확대합니다."></canvas>
@@ -174,6 +174,7 @@
 </dialog>
 <div id="flash" aria-hidden="true"></div>
 
+<p id="rest" role="status" hidden>배터리를 아끼는 중입니다. 누르면 다시 움직입니다.</p>
 <p id="toast" role="status" aria-live="polite"></p>
 
 <script>
@@ -183,12 +184,12 @@
 </script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" onload="stepLoad()" onerror="failLoad()"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js" onload="stepLoad()" onerror="failLoad()"></script>
-<script src="js/brand.js?v=1.2.0" onload="stepLoad()"></script>
-<script src="js/board.js?v=1.2.0" onload="stepLoad()"></script>
-<script src="js/vision.js?v=1.2.0" onload="stepLoad()"></script>
-<script src="js/terrain.js?v=1.2.0" onload="stepLoad()"></script>
-<script src="js/models.js?v=1.2.0" onload="stepLoad()"></script>
-<script src="js/scene.js?v=1.2.0" onload="stepLoad()"></script>
-<script src="js/app.js?v=1.2.0" onload="stepLoad()"></script>
+<script src="js/brand.js?v=1.2.1" onload="stepLoad()"></script>
+<script src="js/board.js?v=1.2.1" onload="stepLoad()"></script>
+<script src="js/vision.js?v=1.2.1" onload="stepLoad()"></script>
+<script src="js/terrain.js?v=1.2.1" onload="stepLoad()"></script>
+<script src="js/models.js?v=1.2.1" onload="stepLoad()"></script>
+<script src="js/scene.js?v=1.2.1" onload="stepLoad()"></script>
+<script src="js/app.js?v=1.2.1" onload="stepLoad()"></script>
 </body>
 </html>

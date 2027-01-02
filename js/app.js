@@ -92,6 +92,7 @@
       : good ? '지난번에 만든 풍경입니다.' : '예시 게임판으로 만든 풍경입니다. 완성한 판을 찍어 바꿔 보세요.');
     $('load').hidden = true;
     $('dock').hidden = false;
+    scene.onRest = on => { $('rest').hidden = !on; };
     self.harmonies = { scene, get state() { return { board, draft, photo }; }, openPhoto };
   }
   function setPlaying(on) {
@@ -232,6 +233,8 @@
     const reel = scene.film(w, h, FPS, scenery);
     try {
       for (let i = 0; i < reel.frames; i++) {
+        // 다른 앱을 보는 동안에는 영상 만들기도 쉰다
+        while (document.hidden && !me.stop) await new Promise(ok => document.addEventListener('visibilitychange', ok, { once: true }));
         if (me.stop) return null;
         x.drawImage(reel.next(), 0, 0, w, h);
         drawLogo(x, w, h, tall);
