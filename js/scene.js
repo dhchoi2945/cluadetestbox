@@ -822,8 +822,10 @@
     // ---- 화면과 시간 ----
     const state = { clock: 99, playing: true, hour: 0.1, goal: null, flow: true, wind: 1, from: null, weather: null };
     const view = { az: 0.42, polar: 1.25, dist: 12, az0: 0, polar0: 0.06 };
+    let stale = true; // 멈춰 있어도 한 번은 다시 그려야 하는지
     function fit() {
       if (framed) return;
+      stale = true;
       const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
@@ -935,7 +937,8 @@
 
       controls.enabled = !intro;
       controls.autoRotate = state.playing && state.idle > 4;
-      controls.autoRotateSpeed = 0.35 + (state.spin || 0);
+      // 한 장마다 도는 각도가 정해져 있어, 그리는 횟수가 달라도 같은 빠르기로 돌게 맞춘다
+      controls.autoRotateSpeed = (0.35 + (state.spin || 0)) * dt * 60;
       state.idle = (state.idle || 0) + dt;
       if (intro) introCamera(state.clock); else controls.update(dt);
       // 땅속으로 들어가지 않게 한다
@@ -945,19 +948,37 @@
       renderer.render(scene, camera);
     }
 
+    const REST = 120000;
+    let touched = performance.now(), resting = false, odd = false;
+    const poke = () => { touched = performance.now(); };
+    for (const t of ['pointerdown', 'pointermove', 'wheel', 'keydown']) addEventListener(t, poke, { passive: true, capture: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) poke(); });
+    // 시간과 날씨가 바뀌는 중이 아닌지
+    const settled = () => state.goal === null && [[U.uRain, 'rain'], [U.uWet, 'rain'], [U.uSnow, 'snow'], [U.uCover, 'snow']].every(([u, w]) => Math.abs(u.value - +(state.weather === w)) < 0.001);
     let last = 0, slow = 0, seen = 0, visible = true;
     function frame(now) {
       requestAnimationFrame(frame);
-      if (!visible) { last = now; return; }
+      if (!visible) { last = now; if (resting) { resting = false; if (api.onRest) api.onRest(false); } return; }
+      // 배터리를 아끼려고 꼭 필요할 때만 그린다. 만지거나 변신하는 동안은 초당 60장, 그 밖에는 30장이고, 오래 만지지 않으면 쉰다.
+      const rest = now - touched > REST && state.clock > INTRO;
+      if (rest !== resting) { resting = rest; if (api.onRest) api.onRest(rest); }
+      if (!stale && (rest || (!state.playing && now - touched > 3000 && settled()))) { last = now; return; }
+      const every = state.clock < INTRO || now - touched < 2500 ? 1 / 60 : 1 / 30;
       const gap = (now - last) / 1000 || 0.016, dt = Math.min(0.1, gap);
+      if (!stale && gap < every - 0.005) return;
       last = now;
+      stale = false;
+      // 그림자는 두 장에 한 번만 새로 그린다
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = every > 0.02 || (odd = !odd);
       step(dt);
+      renderer.shadowMap.autoUpdate = true;
       // 느린 기기에서는 해상도를 낮춰 움직임을 지킨다
       if (state.clock > INTRO && document.visibilityState === 'visible') {
         // 창이 가려져 생긴 긴 멈춤은 기기가 느린 것이 아니므로 세지 않는다
-        if (gap > 0.2) seen = slow = 0; else { seen++; slow += dt; }
+        if (gap > 0.2) seen = slow = 0; else { seen++; slow += dt / every; }
         if (seen === 50) {
-          if (slow / seen > 0.028 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); renderer.setPixelRatio(ratio); fit(); }
+          if (slow / seen > 1.7 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); renderer.setPixelRatio(ratio); fit(); }
           seen = slow = 0;
         }
       }
@@ -1078,7 +1099,7 @@
         next() {
           // 다 자란 뒤에는 천천히 돌며 보여 준다
           if (state.clock > INTRO) state.idle = 10;
-          state.spin = 3.2 * smooth(INTRO, INTRO + 1.2, state.clock);
+          state.spin = 1.43 * smooth(INTRO, INTRO + 1.2, state.clock);
           state.hour = hourAt(state.clock);
           step(1 / fps);
           return renderer.domElement;
@@ -1102,13 +1123,15 @@
     }
 
     fit();
-    requestAnimationFrame(frame);
-    return {
+    const api = {
       setBoard, setMode, capture, film, get mode() { return mode; }, replay, setTime, setWeather, step, state, camera, controls, renderer,
       setPlaying(on) { state.playing = on; if (on) return; if (state.clock < INTRO) state.clock = INTRO; },
-      setVisible(on) { visible = on; },
+      setVisible(on) { visible = on; if (on) { stale = true; poke(); } },
+      onRest: null,
       VIEW,
     };
+    requestAnimationFrame(frame);
+    return api;
   }
 
   window.HScene = { createScene, VIEW };
