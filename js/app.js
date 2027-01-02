@@ -19,7 +19,7 @@
     toastTimer = setTimeout(() => $('toast').classList.remove('on'), 4200);
   }
   function show(id) {
-    for (const s of ['watch', 'align', 'edit', 'shot']) $(s).hidden = s !== id;
+    for (const s of ['watch', 'camera', 'align', 'edit', 'shot']) $(s).hidden = s !== id;
     if (scene) scene.setVisible(id === 'watch');
   }
   const press = (root, test) => root.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(test(b))));
@@ -88,7 +88,7 @@
     if (!last) try { last = localStorage.getItem(MODE); } catch { /* 저장소를 쓸 수 없는 환경 */ }
     if (last === 'ar') useMode('ar');
     showBoard({ intro: !still });
-    toast(still ? '기기의 움직임 줄이기 설정에 따라 멈춰 두었습니다. 움직이기를 누르면 살아납니다.'
+    toast(lostShot() ? '카메라를 쓰는 동안 페이지가 새로 열려 사진을 받지 못했습니다. 사진 고르기를 눌러 방금 찍은 사진을 골라 주세요.' : still ? '기기의 움직임 줄이기 설정에 따라 멈춰 두었습니다. 움직이기를 누르면 살아납니다.'
       : good ? '지난번에 만든 풍경입니다.' : '예시 게임판으로 만든 풍경입니다. 완성한 판을 찍어 바꿔 보세요.');
     $('load').hidden = true;
     $('dock').hidden = false;
@@ -165,12 +165,14 @@
   const nameOf = () => `${HBrand.file}-${size}.${kind === 'film' ? 'mp4' : 'jpg'}`;
   // 휴대폰의 공유 창을 쓸 수 있으면 인스타그램으로 바로 보낼 수 있다
   function shareFile() {
-    const shot = shots[kind + size];
+    const shot = shots[keyOf()];
     if (!shot || self.claude || !navigator.canShare) return null;
     const file = new File([shot.blob], nameOf(), { type: shot.blob.type });
     return navigator.canShare({ files: [file] }) ? file : null;
   }
 
+  let scenery = { time: 'flow', weather: null }; // 영상의 시간과 날씨
+  const keyOf = () => kind + size + (kind === 'film' ? scenery.time + scenery.weather : '');
   let idle = Promise.resolve();
   let kind = 'photo', job = null; // job: 만들고 있는 영상. stop을 켜면 다음 장면에서 멈춘다.
   const WORDS = {
@@ -227,7 +229,7 @@
     const live = $('shotLive'), x = live.getContext('2d', { alpha: false });
     live.width = w; live.height = h;
     enc.configure(config);
-    const reel = scene.film(w, h, FPS);
+    const reel = scene.film(w, h, FPS, scenery);
     try {
       for (let i = 0; i < reel.frames; i++) {
         if (me.stop) return null;
@@ -262,10 +264,34 @@
     throw last;
   }
 
+  // 고른 크기, 시간, 날씨를 버튼에 보이고, 영상을 만드는 동안에는 바꾸지 못하게 한다
+  function markPicks(busy) {
+    const mark = (name, now) => document.querySelectorAll(`[data-${name}]`).forEach(b => { b.setAttribute('aria-pressed', String(b.getAttribute('data-' + name) === now)); b.disabled = busy; });
+    mark('size', size); mark('film-time', scenery.time); mark('film-weather', scenery.weather || 'clear');
+  }
+  // 이미 만든 영상이면 보여 주고, 아니면 고른 시간과 날씨의 모습을 미리 보여 준다
+  async function pickFilm() {
+    markPicks(false);
+    if (shots[keyOf()]) { showShot(size); return; }
+    const key = keyOf(), live = $('shotLive'), [w, h] = SIZES[size];
+    $('shotVideo').pause();
+    $('shotVideo').hidden = $('share').hidden = $('save').hidden = $('making').hidden = true;
+    live.hidden = $('filmGo').hidden = $('shotHint').hidden = false;
+    $('shotBack').textContent = '닫기';
+    $('shotHint').textContent = '미리보기입니다. 시간과 날씨를 고르고 영상 만들기를 누르세요.';
+    await Promise.all([idle, logo.decode().catch(() => {})]);
+    if (key !== keyOf() || job || $('shot').hidden) return;
+    live.width = w / 2; live.height = h / 2;
+    const x = live.getContext('2d', { alpha: false }), reel = scene.film(w / 2, h / 2, FPS, scenery);
+    try { x.drawImage(reel.still(), 0, 0, w / 2, h / 2); } finally { reel.end(); }
+    drawLogo(x, w / 2, h / 2, size === 'story');
+  }
+
   async function showShot(name) {
     size = name;
-    const key = kind + name, me = { stop: false }, film = kind === 'film';
-    document.querySelectorAll('[data-size]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.size === name)); b.disabled = film && !shots[key]; });
+    const key = keyOf(), me = { stop: false }, film = kind === 'film';
+    markPicks(film && !shots[key]);
+    $('filmGo').hidden = true;
     try {
       if (!shots[key]) {
         job = me;
@@ -285,7 +311,7 @@
         shots[key] = { blob, url: URL.createObjectURL(blob) };
       }
       const url = shots[key].url;
-      if (key !== kind + size) return;
+      if (key !== keyOf()) return;
       if (film) {
         $('shotVideo').src = url;
         $('shotVideo').hidden = false;
@@ -307,7 +333,7 @@
     $('save').hidden = !downloads;
     $('share').hidden = !shareFile();
     $('shotBack').textContent = '닫기';
-    document.querySelectorAll('[data-size]').forEach(b => { b.disabled = false; });
+    markPicks(false);
   }
   function closeShot() {
     if (job) job.stop = true;
@@ -328,13 +354,23 @@
     $('save').textContent = WORDS[what].save;
     $('shotImg').hidden = what === 'film';
     $('shotVideo').hidden = true;
+    $('look').hidden = what === 'photo';
     ready();
     $('shotBack').focus({ preventScroll: true });
-    showShot(size);
+    if (what === 'photo') { $('filmGo').hidden = true; showShot(size); return; }
+    // 지금 보고 있는 시간과 날씨에서 시작한다
+    scenery = { time: document.querySelector('[data-hour][aria-pressed=true]').dataset.hour, weather: scene.state.weather };
+    pickFilm();
   }
   $('capture').addEventListener('click', () => openShot('photo'));
   $('film').addEventListener('click', () => openShot('film'));
-  document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => showShot(b.dataset.size)));
+  document.querySelectorAll('[data-size]').forEach(b => b.addEventListener('click', () => {
+    if (kind === 'photo') { showShot(b.dataset.size); return; }
+    size = b.dataset.size; pickFilm();
+  }));
+  document.querySelectorAll('[data-film-time]').forEach(b => b.addEventListener('click', () => { scenery = { ...scenery, time: b.dataset.filmTime }; pickFilm(); }));
+  document.querySelectorAll('[data-film-weather]').forEach(b => b.addEventListener('click', () => { scenery = { ...scenery, weather: b.dataset.filmWeather === 'clear' ? null : b.dataset.filmWeather }; pickFilm(); }));
+  $('filmGo').addEventListener('click', () => showShot(size));
   $('shotBack').addEventListener('click', closeShot);
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('shot').hidden) closeShot(); });
   $('share').addEventListener('click', async () => {
@@ -361,7 +397,7 @@
     toast('이 브라우저에 남은 사진을 지웠습니다.');
   });
   $('save').addEventListener('click', async () => {
-    const shot = shots[kind + size], words = WORDS[kind];
+    const shot = shots[keyOf()], words = WORDS[kind];
     if (!shot) return;
     try {
       await downloads.save({ filename: nameOf(), data: shot.blob });
@@ -383,6 +419,17 @@
   });
 
   // ---- 사진 넣기 ----
+  function usePicture(source, w, h, side) {
+    const k = Math.min(1, 1800 / Math.max(w, h)), canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * k);
+    canvas.height = Math.round(h * k);
+    const x = canvas.getContext('2d', { willReadFrequently: true });
+    x.drawImage(source, 0, 0, canvas.width, canvas.height);
+    photo = { canvas, data: x.getImageData(0, 0, canvas.width, canvas.height), side };
+    resetCorners();
+    resetLook();
+    openAlign();
+  }
   async function openPhoto(file) {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -390,16 +437,7 @@
       const img = new Image();
       img.src = url;
       await img.decode();
-      const k = Math.min(1, 1800 / Math.max(img.naturalWidth, img.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.naturalWidth * k);
-      canvas.height = Math.round(img.naturalHeight * k);
-      const x = canvas.getContext('2d', { willReadFrequently: true });
-      x.drawImage(img, 0, 0, canvas.width, canvas.height);
-      photo = { canvas, data: x.getImageData(0, 0, canvas.width, canvas.height), side: photo ? photo.side : 'A' };
-      resetCorners();
-      resetLook();
-      openAlign();
+      usePicture(img, img.naturalWidth, img.naturalHeight, photo ? photo.side : 'A');
     } catch (e) {
       console.warn(e);
       toast('이 파일은 사진으로 열 수 없습니다. JPG나 PNG 사진을 넣어 주세요.');
@@ -407,7 +445,78 @@
       URL.revokeObjectURL(url);
     }
   }
-  for (const id of ['shoot', 'pick']) $(id).addEventListener('change', e => { openPhoto(e.target.files[0]); e.target.value = ''; });
+  for (const id of ['shoot', 'pick']) $(id).addEventListener('change', e => { waitShot(false); openPhoto(e.target.files[0]); e.target.value = ''; });
+
+  // ---- 이 화면에서 바로 찍기 ----
+  // 휴대폰의 카메라 앱으로 넘어가면 메모리가 모자랄 때 이 페이지가 닫혀 찍은 사진을 받지 못한다. 그래서 되도록 페이지 안에서 찍는다.
+  const SHOOTING = 'harmonies.shooting';
+  let stream = null, cameraSide = 'A', opening = 0;
+  // 카메라 앱으로 넘어간 동안 페이지가 새로 열렸는지 알 수 있게 표시해 둔다
+  function waitShot(on) { try { if (on) sessionStorage.setItem(SHOOTING, '1'); else sessionStorage.removeItem(SHOOTING); } catch { /* 저장소를 쓸 수 없는 환경 */ } }
+  function lostShot() { try { const lost = sessionStorage.getItem(SHOOTING); sessionStorage.removeItem(SHOOTING); return !!lost; } catch { return false; } }
+  function phoneCamera() { waitShot(true); $('shoot').click(); }
+  $('shoot').addEventListener('cancel', () => waitShot(false));
+  function stopCamera() {
+    opening++;
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = $('finder').srcObject = null;
+  }
+  async function openCamera() {
+    const policy = document.permissionsPolicy || document.featurePolicy;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || (policy && !policy.allowsFeature('camera'))) { phoneCamera(); return; }
+    stopCamera();
+    const me = opening;
+    cameraSide = photo ? photo.side : board.side;
+    press($('sidesCamera'), b => b.dataset.side === cameraSide);
+    $('toast').classList.remove('on');
+    $('snapGo').hidden = false; $('snapGo').disabled = true; $('phoneCamera').hidden = true;
+    $('cameraHint').textContent = '카메라를 켜고 있습니다. 사용을 묻는 창이 나오면 허용해 주세요.';
+    show('camera');
+    drawGuide();
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 2560 }, height: { ideal: 1920 } } });
+      if (me !== opening) { s.getTracks().forEach(t => t.stop()); return; }
+      stream = s;
+      $('finder').srcObject = s;
+      await $('finder').play();
+      if (me !== opening) return;
+      drawGuide();
+      $('snapGo').disabled = false;
+      $('cameraHint').textContent = '판에 그려진 육각형이 흰 칸과 겹치게 놓고 찍으세요. 조금 어긋나도 다음 화면에서 맞출 수 있습니다.';
+    } catch (e) {
+      if (me !== opening) return;
+      console.warn(e);
+      stopCamera();
+      $('snapGo').hidden = true; $('phoneCamera').hidden = false;
+      $('cameraHint').textContent = e.name === 'NotAllowedError' ? '카메라 사용이 허용되지 않았습니다. 브라우저의 사이트 설정에서 카메라를 허용하거나, 휴대폰 카메라로 찍어 주세요.' : '이 화면에서 카메라를 켤 수 없습니다. 휴대폰 카메라로 찍어 주세요.';
+    }
+  }
+  function drawGuide() {
+    if ($('camera').hidden) return;
+    const c = $('guide'), v = $('finder'), box = c.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1), w = v.videoWidth, h = v.videoHeight;
+    c.width = box.width * dpr; c.height = box.height * dpr;
+    if (!w || !stream) return;
+    const k = Math.min(box.width / w, box.height / h), x = c.getContext('2d');
+    x.setTransform(dpr * k, 0, 0, dpr * k, (box.width - w * k) / 2 * dpr, (box.height - h * k) / 2 * dpr);
+    drawGrid(x, 1 / k, cameraSide, cornersIn(w, h, cameraSide));
+  }
+  $('finder').addEventListener('resize', drawGuide);
+  new ResizeObserver(drawGuide).observe($('guide'));
+  $('shootGo').addEventListener('click', openCamera);
+  $('phoneCamera').addEventListener('click', phoneCamera);
+  $('cameraBack').addEventListener('click', () => { stopCamera(); show('watch'); });
+  $('snapGo').addEventListener('click', () => {
+    const v = $('finder');
+    if (!stream || !v.videoWidth) return;
+    $('flash').classList.remove('on'); void $('flash').offsetWidth; $('flash').classList.add('on');
+    usePicture(v, v.videoWidth, v.videoHeight, cameraSide);
+    stopCamera();
+  });
+  // 다른 앱으로 넘어가면 카메라를 끄고, 돌아오면 다시 켠다
+  document.addEventListener('visibilitychange', () => {
+    if ($('camera').hidden || !$('phoneCamera').hidden) return;
+    if (document.visibilityState === 'hidden') stopCamera(); else if (!stream) openCamera();
+  });
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); openPhoto(e.dataTransfer.files[0]); });
   addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])][0]; if (f) openPhoto(f); });
@@ -417,11 +526,12 @@
     const cells = B.cellsOf(side);
     return B.cornersOf(side).map(i => [cells[i].x, cells[i].z]);
   }
-  function resetCorners() {
-    const { width: w, height: h } = photo.canvas, src = cornerCells(photo.side);
-    const bw = src[1][0] * 2, bh = src[2][1] * 2, k = 0.66 * Math.min(w / bw, h / bh);
-    photo.corners = src.map(([x, z]) => [w / 2 + x * k, h / 2 + z * k]);
+  // 사진 한가운데에 판을 놓았을 때의 귀퉁이 칸
+  function cornersIn(w, h, side) {
+    const src = cornerCells(side), bw = src[1][0] * 2, bh = src[2][1] * 2, k = 0.66 * Math.min(w / bw, h / bh);
+    return src.map(([x, z]) => [w / 2 + x * k, h / 2 + z * k]);
   }
+  function resetCorners() { photo.corners = cornersIn(photo.canvas.width, photo.canvas.height, photo.side); }
   const homography = () => V.homography(cornerCells(photo.side), photo.corners);
 
   const ZOOM = 6;
@@ -452,12 +562,12 @@
     const len = (a, b) => Math.hypot(c4[a][0] - c4[b][0], c4[a][1] - c4[b][1]) + 1, lean = (a, b) => Math.min(a, b) / Math.max(a, b);
     return Math.min(lean(len(0, 1), len(3, 2)), lean(len(0, 3), len(1, 2))) <= 0.8;
   }
-  function drawGrid(x, unit) {
-    const H = homography();
+  function drawGrid(x, unit, side = photo.side, corners = photo.corners) {
+    const H = V.homography(cornerCells(side), corners);
     x.lineJoin = 'round';
     for (const [style, width] of [['#000a', 4.5], ['#fff', 2]]) {
       x.strokeStyle = style; x.lineWidth = width * unit;
-      for (const p of B.cellsOf(photo.side)) {
+      for (const p of B.cellsOf(side)) {
         x.beginPath();
         for (let i = 0; i < 6; i++) x.lineTo(...V.apply(H, p.x + 0.94 * Math.cos(i * Math.PI / 3), p.z + 0.94 * Math.sin(i * Math.PI / 3)));
         x.closePath(); x.stroke();
@@ -560,6 +670,7 @@
     }
   }
   sideButtons($('sides'), side => { photo.side = side; resetCorners(); press($('sides'), b => b.dataset.side === side); drawAlign(); });
+  sideButtons($('sidesCamera'), side => { cameraSide = side; press($('sidesCamera'), b => b.dataset.side === side); drawGuide(); });
   function openAlign() {
     fingers.clear(); dropDot = null;
     $('toast').classList.remove('on');

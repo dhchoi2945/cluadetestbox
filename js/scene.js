@@ -627,7 +627,7 @@
       g.instanceCount = count;
       const mesh = new T.Mesh(g, new T.ShaderMaterial({
         transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { ...U, ...fall },
-        vertexShader: `uniform float uTime, uGrow, uPixel, uRain, uSnow; uniform vec3 uCenter, uBox; uniform vec2 uEdge; attribute vec4 aAt; varying vec2 vQ; varying float vAlpha;
+        vertexShader: `uniform float uTime, uPixel, uRain, uSnow; uniform vec3 uCenter, uBox; uniform vec2 uEdge; attribute vec4 aAt; varying vec2 vQ; varying float vAlpha;
           void main(){
             vQ = position.xy; float amount = ${rain ? 'uRain' : 'uSnow'};
             vec3 go = ${rain ? 'vec3(1.1, -9.5 - 2.5 * aAt.w, .5)' : 'vec3(.28, -.75 - .5 * aAt.w, .14)'};
@@ -640,7 +640,7 @@
             ${rain ? `float wide = max(.0075, px * .8); vec3 along = normalize((viewMatrix * vec4(go, 0.)).xyz); vec2 side = normalize(vec2(-along.y, along.x) + 1e-5);
             mv.xyz += along * position.y * (.17 + .1 * aAt.w); mv.xy += side * position.x * wide;`
     : 'float wide = max(.022 + .024 * aAt.w, px * 1.1); mv.xy += position.xy * wide;'}
-            vAlpha = smoothstep(1.2, 3.5, far) * step(aAt.w * .98, amount) * smoothstep(0., .25, amount) * smoothstep(.15, .6, uGrow) * smoothstep(0., .12, (p.y - low.y) / uBox.y + .06) * smoothstep(1., .8, (p.y - low.y) / uBox.y);
+            vAlpha = smoothstep(1.2, 3.5, far) * step(aAt.w * .98, amount) * smoothstep(0., .25, amount) * smoothstep(0., .12, (p.y - low.y) / uBox.y + .06) * smoothstep(1., .8, (p.y - low.y) / uBox.y);
             // 판의 가장자리에서 흩어진다
             if (uEdge.x > 0.) vAlpha *= smoothstep(1.06, .92, length(pow(abs(p.xz) / uEdge, vec2(4.))));
             gl_Position = projectionMatrix * mv;
@@ -1020,7 +1020,7 @@
       fit();
       if (intro) replay(); else { state.clock = INTRO; introCamera(INTRO); }
     }
-    function replay() { state.clock = 0; state.idle = 0; if (state.goal === null && U.uNight.value > 0.3) state.goal = HOURS.day; }
+    function replay() { state.clock = 0; state.idle = 0; if (state.flow && state.goal === null && U.uNight.value > 0.3) state.goal = HOURS.day; }
     function setTime(name) {
       state.flow = name === 'flow';
       state.goal = state.flow ? null : HOURS[name];
@@ -1066,22 +1066,33 @@
     }
 
     // 변신 과정을 처음부터 한 장면씩 그린다. 실제 시간과 상관없이 진행하므로 느린 기기에서도 영상이 끊기지 않는다.
-    function film(w, h, fps) {
-      const kept = { ...state }, at = camera.position.clone(), restore = frameTo(w, h, 1);
-      Object.assign(state, { clock: 0, playing: true, idle: 0 });
-      if (state.goal !== null) { state.hour = state.goal; state.goal = null; }
-      if (state.flow) state.hour = HOURS.day;
+    // look: { time, weather } 화면에서 보고 있는 것과 따로 정한다. time이 flow이면 낮에서 노을을 지나 밤이 된다.
+    const SKY = [U.uRain, U.uSnow, U.uWet, U.uCover];
+    function film(w, h, fps, { time, weather }) {
+      const kept = { ...state }, air = SKY.map(u => u.value), at = camera.position.clone(), restore = frameTo(w, h, 1);
+      const hourAt = clock => (time === 'flow' ? lerp(HOURS.day, HOURS.night, smooth(1, INTRO + 2.2, clock)) : HOURS[time]);
+      Object.assign(state, { clock: 0, playing: true, idle: 0, goal: null, flow: false, hour: hourAt(0), weather });
+      SKY.forEach((u, i) => { u.value = +(weather === (i % 2 ? 'snow' : 'rain')); });
       return {
         frames: Math.round((INTRO + 3) * fps),
         next() {
           // 다 자란 뒤에는 천천히 돌며 보여 준다
           if (state.clock > INTRO) state.idle = 10;
           state.spin = 3.2 * smooth(INTRO, INTRO + 1.2, state.clock);
+          state.hour = hourAt(state.clock);
           step(1 / fps);
+          return renderer.domElement;
+        },
+        // 다 자란 모습 한 장. 고른 시간과 날씨를 미리 보여 줄 때 쓴다.
+        still() {
+          introCamera(INTRO);
+          Object.assign(state, { clock: INTRO, hour: time === 'flow' ? HOURS.sunset : HOURS[time] });
+          step(0);
           return renderer.domElement;
         },
         end() {
           Object.assign(state, kept, { spin: 0 });
+          SKY.forEach((u, i) => { u.value = air[i]; });
           camera.position.copy(at);
           camera.lookAt(controls.target);
           step(0);
